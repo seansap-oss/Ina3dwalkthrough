@@ -24,6 +24,10 @@ export function LandingPage() {
   const [selectedRelic, setSelectedRelic] = useState<CollectionRelic | null>(null);
   const [safetyOpen, setSafetyOpen] = useState(false);
 
+  useEffect(()=>{
+    if(window.location.hash==='#zones') document.getElementById('zones')?.scrollIntoView();
+  },[]);
+
   // Allow ESC key to exit full-screen Projection Mode
   useEffect(() => {
     if (!projectionMode) return;
@@ -234,14 +238,14 @@ export function LandingPage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
             <div>
               <p className="font-archival text-[11px] uppercase tracking-[0.18em] text-[#4A4944] mb-3">
-                Spatial Wayfinder · Live Orthographic Three.js Model
+                Spatial Wayfinder · Interactive 3D Model
               </p>
               <h2 className="font-editorial text-3xl md:text-5xl font-normal tracking-tight">
                 The 7 Zones &amp; Isometric Floor Plan
               </h2>
             </div>
             <Link
-              to="/walkthrough"
+              to={`/walkthrough?zone=${activeZone}`}
               className="font-archival text-xs uppercase tracking-[0.14em] border border-[#0A0A09] px-4 py-2.5 hover:bg-[#0A0A09] hover:text-[#EDEAE1] transition-colors inline-flex items-center gap-2 self-start md:self-auto"
             >
               <span>Launch Walkthrough</span>
@@ -251,8 +255,9 @@ export function LandingPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#0A0A09]">
             {/* Live 3D Isometric Floor Plan (SketchUp / AutoCAD Orbitable Three.js Model) */}
-            <div className="lg:col-span-8 bg-[#E3DFD4] border-b lg:border-b-0 lg:border-r border-[#0A0A09] h-[440px] md:h-[500px] relative">
+            <div className="lg:col-span-8 bg-[#E3DFD4] border-b lg:border-b-0 lg:border-r border-[#0A0A09] h-[340px] sm:h-[440px] md:h-[500px] lg:h-auto lg:min-h-[500px] relative">
               <IsometricFloorPlan3D
+                className="lg:absolute lg:inset-0"
                 variant="embedded"
                 onOpenSafety={() => setSafetyOpen(true)}
               />
@@ -280,7 +285,16 @@ export function LandingPage() {
                       </p>
                     </div>
 
-                    <div className="mt-8 pt-5 border-t border-[#0A0A09] font-archival text-[11px] space-y-2">
+                    <div className="mt-5 pt-4 border-t border-[#0A0A09]/30">
+                      <p className="font-ui text-sm leading-relaxed mb-3">Drag to rotate. Scroll or pinch to zoom. Select a number to explore a zone.</p>
+                      <Link
+                        to={'/walkthrough?zone=' + current.id}
+                        className="inline-flex items-center gap-2 font-archival text-xs uppercase tracking-wider text-[#842d23] hover:underline py-2"
+                      >
+                        Start in {current.code} <ArrowRight size={16} />
+                      </Link>
+                    </div>
+                    <div className="mt-5 pt-5 border-t border-[#0A0A09] font-archival text-[11px] space-y-2">
                       <div className="flex justify-between">
                         <span className="text-[#4A4944]">ORIGIN (X, Z)</span>
                         <span>

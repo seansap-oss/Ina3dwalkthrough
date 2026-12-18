@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { MapEntrance, MapExhibits } from './MapDetails';
+import { Suspense, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid, OrbitControls } from '@react-three/drei';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
@@ -22,8 +23,9 @@ const D = MUSEUM_DIMENSIONS.depthMeters; // 16.2
 const CX = W / 2;
 const CZ = D / 2;
 
-const EMBEDDED_CAM_POS: [number, number, number] = [-3, 30, -24];
-const MINIMAP_CAM_POS: [number, number, number] = [-1, 29, -23];
+// Front elevation from the entrance side, with the theatre on the left.
+const HOME: [number, number, number] = [0, 19, 32];
+const FOV = 34;
 
 interface IsometricFloorPlan3DProps {
   visitor?: Visitor;
@@ -38,7 +40,7 @@ function SectionWall({
   position,
   size,
   color = '#eae5da',
-  capColor = '#1c1b19',
+  capColor = '#45362c',
 }: {
   position: [number, number, number];
   size: [number, number, number];
@@ -114,11 +116,19 @@ function ZonePin({
     return new THREE.CanvasTexture(c);
   }, [zone, selected]);
   useEffect(() => () => texture.dispose(), [texture]);
+  // Keep labels clear of the tiger, timeline mural and neighbouring pins.
   const { x, z } = zone.cameraTarget;
+  const pinX = x + (zone.id === 1 ? 2.55 : zone.id === 6 ? -1.15 : 0);
+  const pinY = zone.id === 4 || zone.id === 5 ? 3.04 : 2.26;
+  const { width, height } = useThree((state) => state.size);
+  const scale = Math.min(
+    0.081,
+    Math.max(0.043, (Math.min(42, width * 0.06) * 2 * Math.tan((FOV * Math.PI) / 360)) / height),
+  );
   return (
     <sprite
-      position={[x - CX, 2.26, z - CZ]}
-      scale={[0.056, 0.056, 1]}
+      position={[pinX - CX, pinY, z - CZ]}
+      scale={[scale, scale, 1]}
       renderOrder={20}
       onClick={(e) => {
         e.stopPropagation();
@@ -138,35 +148,65 @@ function ZonePin({
 
 function ArchitecturalModelScene({
   onSelectZone,
-  compact,
   resetSignal,
   visitor,
 }: {
   onSelectZone: (zone: ZoneManifest) => void;
-  compact: boolean;
   resetSignal: number;
   visitor?: Visitor;
 }) {
   const activeZone = useMuseumStore((s) => s.activeZone);
   const walkthroughProgress = useMuseumStore((s) => s.walkthroughProgress);
   const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
+  const tile = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fdfcf9';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#c8c4bd';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }, []);
+  useEffect(() => () => tile.dispose(), [tile]);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera, size } = useThree();
+  const home = useRef<{ reset: number; distance: number } | null>(null);
 
-  useEffect(() => {
-    const target = compact ? MINIMAP_CAM_POS : EMBEDDED_CAM_POS;
-    camera.position.set(...target).multiplyScalar(Math.max(1, (1.32 * size.height) / size.width));
-    if (controlsRef.current) {
-      controlsRef.current.target.set(0, 0.4, 0);
-      controlsRef.current.update();
+  useLayoutEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls || !size.width || !size.height) return;
+    const aspect = size.width / size.height;
+    const tilt = THREE.MathUtils.degToRad(31);
+    // Fit the near edge of the plinth with a margin for the open doors.
+    const distance = Math.max(
+      29,
+      7.5 + (W + 1) / 2 / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * aspect * 0.86),
+    );
+    // Selecting a zone may resize the side panel. Preserve the visitor's orbit and zoom.
+    if (home.current?.reset === resetSignal) {
+      camera.position
+        .sub(controls.target)
+        .multiplyScalar(distance / home.current.distance)
+        .add(controls.target);
+    } else {
+      controls.target.set(0, 0.12, 0);
+      camera.position.set(0, 0.12 + distance * Math.sin(tilt), distance * Math.cos(tilt));
     }
-  }, [camera, compact, resetSignal, size.width, size.height]);
+    home.current = { reset: resetSignal, distance };
+    controls.update();
+  }, [camera, resetSignal, size.width, size.height]);
 
   // Exact main circulation curve & directional white arrows (Entrance D → Z1 → Z2 → Z3 → Z4 → Z5 → Z6 → Z7 → EXIT)
   const { mainCurve, mainTubeGeo, mainArrows } = useMemo(() => {
     const curve = route.clone();
     curve.points.forEach((p) => p.set(p.x - CX, 0.28, p.z - CZ));
-    const tube = new THREE.TubeGeometry(curve, 128, 0.085, 8, false);
+    const tube = new THREE.TubeGeometry(curve, 128, 0.068, 8, false);
     const up = new THREE.Vector3(0, 1, 0);
     const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
 
@@ -185,7 +225,7 @@ function ArchitecturalModelScene({
   // Secondary return branch (Z7/Z6 → Z4/Z3 → Main Exit D)
   const { returnTubeGeo, returnArrows } = useMemo(() => {
     const curve = new THREE.CatmullRomCurve3(
-      RETURN_PATH_POINTS.map(([x, z]) => new THREE.Vector3(x - CX, 0.18, z - CZ)),
+      RETURN_PATH_POINTS.map(([x, z]) => new THREE.Vector3(x - CX, 0.29, z - CZ)),
       false,
       'catmullrom',
       0.28,
@@ -206,6 +246,27 @@ function ArchitecturalModelScene({
 
   const curvedZ3Geo = useMemo(() => curvedTrim(4.12, 4.33, 2.2), []);
   const litArc = useMemo(() => curvedTrim(4.09, 4.34, 0.05), []);
+  // Project a single tile grid in plan coordinates so adjacent zones line up.
+  const floors = useMemo(
+    () =>
+      [
+        [W, D, W / 2, D / 2],
+        ...MUSEUM_ZONES.map(({ bounds: b }) => [
+          b.width - 0.16,
+          b.depth - 0.16,
+          b.x + b.width / 2,
+          b.z + b.depth / 2,
+        ]),
+      ].map(([w, d, x, z]) => {
+        const geometry = new THREE.BoxGeometry(w, 1, d);
+        const { uv, position } = geometry.attributes;
+        for (let i = 0; i < position.count; i++)
+          uv.setXY(i, (x + position.getX(i)) / 1.2, (z + position.getZ(i)) / 1.2);
+        return geometry;
+      }),
+    [],
+  );
+  useEffect(() => () => floors.forEach((geo) => geo.dispose()), [floors]);
   const heading = useRef<THREE.Group>(null);
 
   useEffect(() => {
@@ -227,7 +288,7 @@ function ArchitecturalModelScene({
 
   const markerRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
-  const z6RelicRef = useRef<THREE.Mesh>(null);
+
   const markerPos = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock }) => {
@@ -244,9 +305,6 @@ function ArchitecturalModelScene({
       const s = 1 + 0.3 * Math.sin(tClock * 3.1);
       ringRef.current.scale.set(s, s, 1);
     }
-    if (z6RelicRef.current) {
-      z6RelicRef.current.rotation.y = tClock * 0.7;
-    }
   });
 
   return (
@@ -256,7 +314,7 @@ function ArchitecturalModelScene({
       <hemisphereLight args={['#fcf8f0', '#4c463c', 0.56]} />
       <directionalLight
         position={[20, 30, 22]}
-        intensity={1.4}
+        intensity={1.7}
         color="#fff4de"
         castShadow
         shadow-mapSize={[2048, 2048]}
@@ -265,6 +323,8 @@ function ArchitecturalModelScene({
         shadow-camera-top={16}
         shadow-camera-bottom={-16}
         shadow-bias={-0.0004}
+        shadow-normalBias={0.02}
+        shadow-camera-far={75}
       />
       <directionalLight position={[-18, 12, -14]} intensity={0.45} color="#cad8ec" />
       {/* Cool teal glow inside Z6 Blue Glass Special Display */}
@@ -277,12 +337,13 @@ function ArchitecturalModelScene({
 
       <OrbitControls
         ref={controlsRef}
+        key={resetSignal}
         makeDefault
         enableDamping
         dampingFactor={0.07}
-        target={[0, 0.4, 0]}
+        enablePan={false}
         minDistance={12}
-        maxDistance={180}
+        maxDistance={350}
         minPolarAngle={0.18}
         maxPolarAngle={Math.PI / 2 - 0.14}
       />
@@ -316,9 +377,8 @@ function ArchitecturalModelScene({
         <meshStandardMaterial color="#1d1c19" roughness={0.78} metalness={0.1} />
       </mesh>
       {/* Exhibition Interior Floor Slab */}
-      <mesh position={[0, 0, 0]} receiveShadow>
-        <boxGeometry args={[W, 0.1, D]} />
-        <meshStandardMaterial color="#d8ceb9" roughness={0.72} />
+      <mesh geometry={floors[0]} scale-y={0.1} receiveShadow>
+        <meshStandardMaterial color="#d8ceb9" roughness={0.72} map={tile} />
       </mesh>
 
       {/* NW Exterior Planter Strip (A–B, z=0–0.85) */}
@@ -357,13 +417,15 @@ function ArchitecturalModelScene({
         const isHovered = hoveredZone === zone.id;
         const px = zone.bounds.x + zone.bounds.width / 2 - CX;
         const pz = zone.bounds.z + zone.bounds.depth / 2 - CZ;
-        const elev = isActive ? 0.16 : isHovered ? 0.11 : 0.06;
+        const elev = (isActive ? 0.16 : isHovered ? 0.11 : 0.06) + zone.id * 0.003;
         const hex = ZONE_COLORS[zone.id];
 
         return (
           <mesh
             key={zone.id}
             position={[px, elev / 2 + 0.05, pz]}
+            geometry={floors[zone.id]}
+            scale-y={elev}
             receiveShadow
             onClick={(e) => {
               e.stopPropagation();
@@ -379,14 +441,12 @@ function ArchitecturalModelScene({
               document.body.style.cursor = 'auto';
             }}
           >
-            <boxGeometry args={[zone.bounds.width - 0.16, elev, zone.bounds.depth - 0.16]} />
             <meshStandardMaterial
-              color={hex}
+              color={new THREE.Color(hex).lerp(new THREE.Color('#e5d9be'), isActive ? 0.07 : 0.24)}
+              map={tile}
               emissive={hex}
               emissiveIntensity={isActive ? 0.32 : isHovered ? 0.2 : 0.06}
               roughness={0.58}
-              transparent
-              opacity={isActive ? 0.94 : 0.72}
             />
           </mesh>
         );
@@ -401,10 +461,7 @@ function ArchitecturalModelScene({
         <boxGeometry args={[2.2, 0.96, 0.72]} />
         <meshStandardMaterial color="#d2c8b6" roughness={0.55} />
       </mesh>
-      <mesh position={[16.9 - CX, 1.22, 11.9 - CZ]} castShadow>
-        <boxGeometry args={[0.95, 0.42, 0.38]} />
-        <meshStandardMaterial color="#c4943e" metalness={0.55} roughness={0.35} />
-      </mesh>
+
       <mesh position={[20.8 - CX, 0.54, 15.0 - CZ]} castShadow>
         <boxGeometry args={[3.1, 0.96, 0.82]} />
         <meshStandardMaterial color="#4a3a2a" roughness={0.62} />
@@ -432,7 +489,7 @@ function ArchitecturalModelScene({
         }}
       >
         <mesh geometry={curvedZ3Geo} castShadow receiveShadow>
-          <meshStandardMaterial color="#302f30" />
+          <meshStandardMaterial color="#5a3827" />
         </mesh>
         <mesh geometry={litArc} position-y={2.2}>
           <meshBasicMaterial color="#e7b266" />
@@ -499,16 +556,7 @@ function ArchitecturalModelScene({
           <boxGeometry args={[1.15, 0.82, 3.6]} />
           <meshStandardMaterial color="#132533" roughness={0.48} />
         </mesh>
-        <mesh ref={z6RelicRef} position={[0, 1.25, 0]} castShadow>
-          <octahedronGeometry args={[0.28, 0]} />
-          <meshStandardMaterial
-            color="#e2be6e"
-            emissive="#0ea5e9"
-            emissiveIntensity={0.65}
-            metalness={0.9}
-            roughness={0.14}
-          />
-        </mesh>
+
         <mesh position={[0, 1.15, 0]}>
           <boxGeometry args={[2.05, 2.05, 4.5]} />
           <meshPhysicalMaterial
@@ -516,7 +564,8 @@ function ArchitecturalModelScene({
             emissive="#0ea5e9"
             emissiveIntensity={0.48}
             transparent
-            opacity={0.44}
+            opacity={0.27}
+            depthWrite={false}
             roughness={0.08}
             metalness={0.16}
           />
@@ -537,22 +586,22 @@ function ArchitecturalModelScene({
         <group key={i} position={[sx, sy + 0.12, sz]}>
           <mesh position={[0, 0.16, 0]} castShadow>
             <boxGeometry args={[0.36, 0.12, 0.4]} />
-            <meshStandardMaterial color="#707887" roughness={0.75} />
+            <meshStandardMaterial color="#9b4943" roughness={0.75} />
           </mesh>
           <mesh position={[0.15, 0.36, 0]} castShadow>
-            <boxGeometry args={[0.08, 0.36, 0.4]} />
-            <meshStandardMaterial color="#4b5563" roughness={0.78} />
+            <boxGeometry args={[0.1, 0.52, 0.46]} />
+            <meshStandardMaterial color="#703032" roughness={0.78} />
           </mesh>
         </group>
       ))}
 
       {/* EXACT Main One-Way Route (Bold Cream/Green Arrows: Entrance D → Z1 → Z2 → Z3 → Z4 → Z5 → Z6 → Z7 → EXIT) */}
       <mesh geometry={mainTubeGeo}>
-        <meshStandardMaterial color="#22c55e" emissive="#16a34a" emissiveIntensity={1.15} />
+        <meshStandardMaterial color="#118449" emissive="#0f9240" emissiveIntensity={0.55} />
       </mesh>
       {mainArrows.map((arrow, i) => (
         <mesh key={`ma-${i}`} position={arrow.pos} quaternion={arrow.quat}>
-          <coneGeometry args={[0.24, 0.58, 8]} />
+          <coneGeometry args={[0.22, 0.56, 8]} />
           <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={1.5} />
         </mesh>
       ))}
@@ -569,7 +618,20 @@ function ArchitecturalModelScene({
       ))}
 
       {/* OHS: Illuminated Green Exits (Main D & Far-Left AV Exit) + Red Fire Extinguishers */}
-      {FIRE_EXITS.map((exit) => (
+      <group position={[-CX, 0, -CZ]}>
+        <group
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.delta < 5) onSelectZone(MUSEUM_ZONES[0]);
+          }}
+        >
+          <MapEntrance />
+        </group>
+        <Suspense fallback={null}>
+          <MapExhibits />
+        </Suspense>
+      </group>
+      {FIRE_EXITS.filter((exit) => exit.id !== 'exit-main').map((exit) => (
         <ExitBeacon
           key={exit.id}
           position={[exit.x - CX, 0.1, exit.z - CZ]}
@@ -587,7 +649,11 @@ function ArchitecturalModelScene({
         <ZonePin key={z.id} zone={z} selected={z.id === activeZone} onSelect={onSelectZone} />
       ))}
       {/* Live Visitor Position Beacon */}
-      <group ref={markerRef} position={[16.8 - CX, 0.34, 15.2 - CZ]}>
+      <group
+        visible={!!visitor || (walkthroughProgress > 0 && activeZone !== 1)}
+        ref={markerRef}
+        position={[16.8 - CX, 0.34, 15.2 - CZ]}
+      >
         {visitor && (
           <group ref={heading}>
             <mesh position={[0, 1.58, -0.8]} rotation-x={-Math.PI / 2}>
@@ -643,17 +709,16 @@ export function IsometricFloorPlan3D({
         shadows={!isMinimap}
         dpr={[1, 1.5]}
         camera={{
-          position: isMinimap ? MINIMAP_CAM_POS : EMBEDDED_CAM_POS,
-          fov: isMinimap ? 38 : 34,
+          position: HOME,
+          fov: FOV,
           near: 0.1,
-          far: 160,
+          far: 400,
         }}
       >
         <color attach="background" args={['#E3DFD4']} />
         <ArchitecturalModelScene
           onSelectZone={handleSelectZone}
           visitor={visitor}
-          compact={isMinimap}
           resetSignal={resetSignal}
         />
       </Canvas>
@@ -663,7 +728,7 @@ export function IsometricFloorPlan3D({
         <span>
           {isMinimap
             ? 'Drag to orbit · Select a number'
-            : '24 × 16.2 m · Drag to orbit · Scroll to zoom'}
+            : '24 × 16.2 m · Drag to orbit · Tap a number'}
         </span>
         <div className="flex items-center gap-1.5 pointer-events-auto">
           {onOpenSafety && (
