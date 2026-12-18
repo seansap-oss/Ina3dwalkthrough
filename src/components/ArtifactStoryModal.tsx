@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Maximize2, Minimize2, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { ZONE_COLORS, type InteractiveArtifact } from '../data/interactiveArtifacts';
-import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
 
 interface ArtifactStoryModalProps {
   artifact: InteractiveArtifact | null;
   onCloseBackToZone: () => void;
 }
 
-const LANGS: { code: MuseumLanguage; label: string }[] = [
-  { code: 'EN', label: 'EN' },
-  { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
-  { code: 'HI', label: 'हिं' },
-  { code: 'JA', label: '日本語' },
-];
-
 const SPEECH_LANG_MAP: Record<MuseumLanguage, string> = {
   EN: 'en-IN',
-  MEI: 'en-IN',
   HI: 'hi-IN',
+  MEI: 'en-IN',
   JA: 'ja-JP',
 };
 
@@ -28,6 +21,7 @@ export function ArtifactStoryModal({
 }: ArtifactStoryModalProps) {
   const language = useMuseumStore((s) => s.language);
   const setLanguage = useMuseumStore((s) => s.setLanguage);
+  const overrides = useMuseumStore((s) => s.artifactOverrides);
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isVideoOpen, setIsVideoOpen] = useState(false);
@@ -45,15 +39,13 @@ export function ArtifactStoryModal({
     setIsAudioPlaying(false);
   };
 
-  // Reset modal state whenever a different artifact opens
   useEffect(() => {
     stopAudio();
     setIsVideoOpen(false);
     setIsVideoFullscreen(false);
   }, [artifact?.id]);
 
-  // ESC behaves strictly two-level: exits fullscreen video FIRST back to popup,
-  // then second ESC returns to the current zone!
+  // Two-level ESC: exits fullscreen video FIRST back to popup, then back to zone!
   useEffect(() => {
     if (!artifact) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -77,6 +69,13 @@ export function ArtifactStoryModal({
 
   if (!artifact) return null;
 
+  const ov = overrides[artifact.id] ?? {};
+  const titleText = ov.title?.[language]?.trim() || artifact.title[language];
+  const storyText = ov.story?.[language]?.trim() || artifact.story[language];
+  const videoSrc = (ov.videoUrl?.trim() || artifact.videoUrl || null);
+  const filmTitle = ov.filmTitle?.trim() || artifact.filmTitle;
+  const filmDuration = ov.filmDuration?.trim() || artifact.filmDuration;
+  const customAudio = ov.audioUrls?.[language]?.trim() || artifact.audioUrl || null;
   const zoneColor = ZONE_COLORS[artifact.zoneId];
 
   const handleToggleAudio = () => {
@@ -85,16 +84,14 @@ export function ArtifactStoryModal({
       return;
     }
     const audioPath =
-      artifact.audioUrl ?? `/audio/${artifact.id}-${language.toLowerCase()}.mp3`;
+      customAudio ?? `/audio/${artifact.id}-${language.toLowerCase()}.mp3`;
     const audio = new Audio(audioPath);
     audioRef.current = audio;
     audio.onended = () => setIsAudioPlaying(false);
     audio.onerror = () => {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(
-          `${artifact.title[language]}. ${artifact.story[language]}`
-        );
+        const utter = new SpeechSynthesisUtterance(`${titleText}. ${storyText}`);
         utter.lang = SPEECH_LANG_MAP[language];
         utter.rate = 0.96;
         utter.onend = () => setIsAudioPlaying(false);
@@ -111,7 +108,7 @@ export function ArtifactStoryModal({
     });
   };
 
-  // Level 2: Full-Screen Video Overlay — closing ALWAYS returns to the Artifact Popup first!
+  // Level 2: Full-Screen Video — closing ALWAYS returns to the Artifact Popup first!
   if (isVideoFullscreen) {
     return (
       <div
@@ -122,7 +119,7 @@ export function ArtifactStoryModal({
       >
         <div className="flex items-center justify-between gap-4">
           <div className="font-archival text-xs uppercase tracking-[0.16em] opacity-80">
-            Z{artifact.zoneId} · {artifact.filmTitle} ({artifact.filmDuration})
+            Z{artifact.zoneId} · {filmTitle} ({filmDuration})
           </div>
           <button
             type="button"
@@ -135,25 +132,14 @@ export function ArtifactStoryModal({
         </div>
 
         <div className="flex-1 my-5 border border-[#EDEAE1]/25 bg-[#090908] flex flex-col items-center justify-center p-6 text-center relative overflow-hidden">
-          {artifact.videoUrl ? (
-            <video
-              src={artifact.videoUrl}
-              controls
-              autoPlay
-              className="w-full h-full object-contain"
-            />
+          {videoSrc ? (
+            <video src={videoSrc} controls autoPlay className="w-full h-full object-contain" />
           ) : (
             <>
               <Play className="w-16 h-16 mb-5 opacity-70" />
-              <div className="font-editorial text-3xl sm:text-4xl mb-2">
-                {artifact.filmTitle}
-              </div>
+              <div className="font-editorial text-3xl sm:text-4xl mb-2">{filmTitle}</div>
               <div className="font-archival text-xs uppercase tracking-[0.2em] opacity-55">
-                Full-Screen Documentary Reel Slot · {artifact.filmDuration}
-              </div>
-              <div className="font-ui text-xs opacity-45 mt-3 max-w-md">
-                Drop in your real film file via <code>videoUrl</code> on{' '}
-                <code>{artifact.id}</code> in <code>interactiveArtifacts.ts</code>.
+                Install Gemini / Veo video for {artifact.id} via /admin
               </div>
             </>
           )}
@@ -167,7 +153,6 @@ export function ArtifactStoryModal({
     );
   }
 
-  // Level 1: Artifact Story Card (Text + Simultaneous Audio + Video Slot with Full-Screen button)
   return (
     <div
       className="fixed inset-0 z-50 bg-[#0A0A09]/72 flex items-center justify-center p-4 sm:p-6"
@@ -183,7 +168,6 @@ export function ArtifactStoryModal({
         className="w-full max-w-3xl bg-[#EDEAE1] text-[#0A0A09] border border-[#0A0A09] max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar with zone color swatch & one-press Back to Zone button */}
         <div className="sticky top-0 z-10 bg-[#EDEAE1] border-b border-[#0A0A09] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 font-archival text-[11px] uppercase tracking-[0.14em]">
             <span
@@ -226,9 +210,9 @@ export function ArtifactStoryModal({
           </div>
         </div>
 
-        {/* Language bar */}
+        {/* Language bar: EN | HI | MEI | JA */}
         <div className="grid grid-cols-4 border-b border-[#0A0A09] bg-[#0A0A09] gap-px">
-          {LANGS.map((l) => (
+          {LANGUAGE_ORDER.map((l) => (
             <button
               key={l.code}
               type="button"
@@ -244,9 +228,7 @@ export function ArtifactStoryModal({
           ))}
         </div>
 
-        {/* Dual Content Grid: Story + Audio on Left, Video Slot + Full Screen on Right */}
         <div className="grid grid-cols-1 md:grid-cols-12">
-          {/* Left: Story Text + Simultaneous Audio Player */}
           <div className="md:col-span-6 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#0A0A09]">
             <div>
               <div className="font-archival text-[10px] uppercase tracking-[0.16em] text-[#4A4944] mb-2">
@@ -256,14 +238,13 @@ export function ArtifactStoryModal({
                 id="artifact-story-title"
                 className="font-editorial text-2xl sm:text-3xl font-normal leading-tight mb-4"
               >
-                {artifact.title[language]}
+                {titleText}
               </h2>
               <p className="font-ui text-sm leading-relaxed text-[#23221f]">
-                {artifact.story[language]}
+                {storyText}
               </p>
             </div>
 
-            {/* Audio Narration Player (runs simultaneously while reading!) */}
             <div className="mt-6 pt-4 border-t border-[#0A0A09]/25">
               <button
                 type="button"
@@ -287,16 +268,10 @@ export function ArtifactStoryModal({
             </div>
           </div>
 
-          {/* Right: Video Player + Full Screen Button */}
           <div className="md:col-span-6 p-6 bg-[#E3DFD4] flex flex-col justify-between gap-4">
             <div className="aspect-video border border-[#0A0A09] bg-[#000000] text-[#EDEAE1] relative flex flex-col items-center justify-center p-4 text-center overflow-hidden">
-              {isVideoOpen && artifact.videoUrl ? (
-                <video
-                  src={artifact.videoUrl}
-                  controls
-                  autoPlay
-                  className="w-full h-full object-contain"
-                />
+              {isVideoOpen && videoSrc ? (
+                <video src={videoSrc} controls autoPlay className="w-full h-full object-contain" />
               ) : (
                 <button
                   type="button"
@@ -305,15 +280,14 @@ export function ArtifactStoryModal({
                 >
                   <Play className="w-9 h-9 mb-2.5 opacity-80" />
                   <span className="font-archival text-[11px] uppercase tracking-[0.14em]">
-                    {isVideoOpen ? 'Video Slot Ready' : 'Play Related Film'}
+                    {isVideoOpen ? 'Install Video via /admin' : 'Play Related Film'}
                   </span>
                   <span className="font-archival text-[10px] opacity-55 mt-1">
-                    {artifact.filmTitle} · {artifact.filmDuration}
+                    {filmTitle} · {filmDuration}
                   </span>
                 </button>
               )}
 
-              {/* Full-Screen Expand Icon */}
               <button
                 type="button"
                 onClick={() => {

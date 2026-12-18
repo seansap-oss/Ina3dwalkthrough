@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Grid, OrbitControls } from '@react-three/drei';
-import { ShieldAlert, RotateCcw } from 'lucide-react';
+import { RotateCcw, ShieldAlert } from 'lucide-react';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import {
   GUIDED_RAIL_POINTS,
   MUSEUM_DIMENSIONS,
   MUSEUM_ZONES,
+  RETURN_PATH_POINTS,
   type ZoneManifest,
 } from '../data/museumManifest';
-import {
-  ESCAPE_PATH_SEGMENTS,
-  FIRE_EXITS,
-  FIRE_EXTINGUISHERS,
-} from '../data/safetyBriefing';
+import { FIRE_EXITS, FIRE_EXTINGUISHERS } from '../data/safetyBriefing';
 import { ZONE_COLORS } from '../data/interactiveArtifacts';
 import { useMuseumStore, type ZoneId } from '../store/useMuseumStore';
 
@@ -23,8 +20,8 @@ const D = MUSEUM_DIMENSIONS.depthMeters; // 16.2
 const CX = W / 2;
 const CZ = D / 2;
 
-const EMBEDDED_CAM_POS: [number, number, number] = [20, 21, 27];
-const MINIMAP_CAM_POS: [number, number, number] = [18, 22, 24];
+const EMBEDDED_CAM_POS: [number, number, number] = [0.5, 24, 24];
+const MINIMAP_CAM_POS: [number, number, number] = [1, 26, 22];
 
 interface IsometricFloorPlan3DProps {
   variant?: 'embedded' | 'minimap';
@@ -33,15 +30,17 @@ interface IsometricFloorPlan3DProps {
   className?: string;
 }
 
-/** Architectural section-cut wall with dark top cap (SketchUp / AutoCAD model look) */
+/** Architectural RCC cutaway wall with crisp dark section-cut cap */
 function SectionWall({
   position,
   size,
-  color = '#ede9df',
+  color = '#eae5da',
+  capColor = '#1c1b19',
 }: {
   position: [number, number, number];
   size: [number, number, number];
   color?: string;
+  capColor?: string;
 }) {
   const [sw, sh, sd] = size;
   return (
@@ -50,16 +49,15 @@ function SectionWall({
         <boxGeometry args={[sw, sh, sd]} />
         <meshStandardMaterial color={color} roughness={0.86} />
       </mesh>
-      {/* Crisp dark architectural section-cut cap */}
-      <mesh position={[0, sh / 2 + 0.025, 0]}>
-        <boxGeometry args={[sw + 0.01, 0.05, sd + 0.01]} />
-        <meshStandardMaterial color="#1e1d1b" roughness={0.65} />
+      <mesh position={[0, sh / 2 + 0.03, 0]}>
+        <boxGeometry args={[sw + 0.015, 0.06, sd + 0.015]} />
+        <meshStandardMaterial color={capColor} roughness={0.6} />
       </mesh>
     </group>
   );
 }
 
-/** Glowing ISO emerald green Fire Exit beacon above an exit door */
+/** Illuminated green ISO Fire Exit beacon */
 function ExitBeacon({
   position,
   rotationY = 0,
@@ -69,19 +67,17 @@ function ExitBeacon({
 }) {
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Exit doorway frame */}
       <mesh position={[0, 1.0, 0]}>
         <boxGeometry args={[1.45, 2.0, 0.34]} />
-        <meshStandardMaterial color="#1a241f" roughness={0.6} />
+        <meshStandardMaterial color="#16281d" roughness={0.55} />
       </mesh>
-      {/* Glowing green ISO exit bar */}
-      <mesh position={[0, 2.18, 0.02]}>
-        <boxGeometry args={[1.1, 0.32, 0.24]} />
+      <mesh position={[0, 2.22, 0.02]}>
+        <boxGeometry args={[1.15, 0.32, 0.24]} />
         <meshStandardMaterial
           color="#16a34a"
           emissive="#22c55e"
-          emissiveIntensity={1.6}
-          roughness={0.3}
+          emissiveIntensity={1.65}
+          roughness={0.28}
         />
       </mesh>
     </group>
@@ -103,82 +99,85 @@ function ArchitecturalModelScene({
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera } = useThree();
 
-  // Reset camera smoothly when user clicks Reset View
   useEffect(() => {
     if (resetSignal === 0) return;
     const target = compact ? MINIMAP_CAM_POS : EMBEDDED_CAM_POS;
     camera.position.set(target[0], target[1], target[2]);
     if (controlsRef.current) {
-      controlsRef.current.target.set(0, 0.5, 0);
+      controlsRef.current.target.set(0, 0.4, 0);
       controlsRef.current.update();
     }
   }, [camera, compact, resetSignal]);
 
-  // Smooth CatmullRomCurve3 visitor rail tube
-  const railCurve = useMemo(() => {
+  // Exact main circulation curve & directional white arrows (Entrance D → Z1 → Z2 → Z4 → Z5 → Z6 → Z7 → EXIT)
+  const { mainCurve, mainTubeGeo, mainArrows } = useMemo(() => {
     const pts = GUIDED_RAIL_POINTS.map(
       ([x, , z]) => new THREE.Vector3(x - CX, 0.22, z - CZ)
     );
-    return new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.45);
-  }, []);
-
-  const tubeGeo = useMemo(
-    () => new THREE.TubeGeometry(railCurve, 108, 0.075, 8, false),
-    [railCurve]
-  );
-
-  // Emergency egress green floor tubes + directional arrow cones pointing to Fire Exits
-  const { egressGeos, egressArrows } = useMemo(() => {
-    const geos: THREE.TubeGeometry[] = [];
-    const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.35);
+    const tube = new THREE.TubeGeometry(curve, 128, 0.085, 8, false);
     const up = new THREE.Vector3(0, 1, 0);
+    const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
 
-    ESCAPE_PATH_SEGMENTS.forEach((pts) => {
-      const curve = new THREE.CatmullRomCurve3(
-        pts.map(([x, z]) => new THREE.Vector3(x - CX, 0.16, z - CZ)),
-        false,
-        'catmullrom',
-        0.18
-      );
-      geos.push(new THREE.TubeGeometry(curve, 52, 0.09, 6, false));
-
-      [0.2, 0.45, 0.72, 0.94].forEach((u) => {
-        const p = curve.getPointAt(u);
-        const t = curve.getTangentAt(u).normalize();
-        const quat = new THREE.Quaternion().setFromUnitVectors(up, t);
-        arrows.push({ pos: [p.x, p.y + 0.03, p.z], quat });
+    [0.06, 0.16, 0.26, 0.37, 0.48, 0.59, 0.70, 0.81, 0.91, 0.97].forEach((u) => {
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u).normalize();
+      arrows.push({
+        pos: [p.x, p.y + 0.04, p.z],
+        quat: new THREE.Quaternion().setFromUnitVectors(up, t),
       });
     });
 
-    return { egressGeos: geos, egressArrows: arrows };
+    return { mainCurve: curve, mainTubeGeo: tube, mainArrows: arrows };
   }, []);
 
-  // Gentler sweeping Z3 200° curved projection wall (short-throw twin-projector friendly, opens East)
-  const curvedDrumGeo = useMemo(() => {
+  // Secondary return branch (Z7/Z6 → Z4/Z3 → Main Exit D)
+  const { returnTubeGeo, returnArrows } = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3(
+      RETURN_PATH_POINTS.map(([x, z]) => new THREE.Vector3(x - CX, 0.18, z - CZ)),
+      false,
+      'catmullrom',
+      0.28
+    );
+    const tube = new THREE.TubeGeometry(curve, 64, 0.048, 6, false);
+    const up = new THREE.Vector3(0, 1, 0);
+    const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
+    [0.25, 0.55, 0.85].forEach((u) => {
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u).normalize();
+      arrows.push({
+        pos: [p.x, p.y + 0.02, p.z],
+        quat: new THREE.Quaternion().setFromUnitVectors(up, t),
+      });
+    });
+    return { returnTubeGeo: tube, returnArrows: arrows };
+  }, []);
+
+  // Exact NW-facing convex curved Z3 "1944" wall geometry matching REV A drawing
+  const curvedZ3Geo = useMemo(() => {
     const shape = new THREE.Shape();
-    const outerR = 3.05;
-    const innerR = 2.8;
-    const segs = 44;
-    const start = (3 * Math.PI) / 2 - (100 * Math.PI) / 180;
-    const end = (3 * Math.PI) / 2 + (100 * Math.PI) / 180;
+    const outerR = 3.25;
+    const innerR = 2.95;
+    const segs = 40;
+    // Curve wraps North-West side (facing Z4 corridor above and Z5/Z6 to left)
+    const start = Math.PI * 0.62;
+    const end = Math.PI * 1.48;
 
     for (let i = 0; i <= segs; i++) {
       const a = start + (i / segs) * (end - start);
-      const x = Math.sin(a) * outerR;
-      const y = -Math.cos(a) * outerR;
+      const x = Math.cos(a) * outerR;
+      const y = Math.sin(a) * outerR;
       if (i === 0) shape.moveTo(x, y);
       else shape.lineTo(x, y);
     }
     for (let i = segs; i >= 0; i--) {
       const a = start + (i / segs) * (end - start);
-      const x = Math.sin(a) * innerR;
-      const y = -Math.cos(a) * innerR;
-      shape.lineTo(x, y);
+      shape.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
     }
     shape.closePath();
 
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 2.25,
+      depth: 2.2,
       bevelEnabled: true,
       bevelThickness: 0.04,
       bevelSize: 0.03,
@@ -190,24 +189,23 @@ function ArchitecturalModelScene({
 
   useEffect(() => {
     return () => {
-      tubeGeo.dispose();
-      curvedDrumGeo.dispose();
-      egressGeos.forEach((g) => g.dispose());
+      mainTubeGeo.dispose();
+      returnTubeGeo.dispose();
+      curvedZ3Geo.dispose();
     };
-  }, [curvedDrumGeo, egressGeos, tubeGeo]);
+  }, [curvedZ3Geo, mainTubeGeo, returnTubeGeo]);
 
-  // 36 exact auditorium seats in Z7
+  // 36 exact auditorium seats in Z7 facing West screen
   const seatPositions = useMemo(() => {
-    const rowsX = [2.6, 3.4, 4.2, 5.0, 5.8, 6.6];
-    const colsZ = [10.95, 11.55, 12.15, 13.65, 14.25, 14.85];
+    const rowsX = [2.2, 2.95, 3.7, 4.45, 5.2, 5.95];
+    const colsZ = [11.1, 11.75, 12.4, 13.5, 14.15, 14.8];
     const list: [number, number, number][] = [];
     rowsX.forEach((x, rIdx) =>
-      colsZ.forEach((z) => list.push([x - CX, rIdx * 0.05, z - CZ]))
+      colsZ.forEach((z) => list.push([x - CX, rIdx * 0.045, z - CZ]))
     );
     return list;
   }, []);
 
-  // Animated live visitor beacon & pulsing floor ring
   const markerRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const z6RelicRef = useRef<THREE.Mesh>(null);
@@ -217,11 +215,11 @@ function ArchitecturalModelScene({
     const tClock = clock.getElapsedTime();
     if (markerRef.current) {
       const t = Math.min(1, Math.max(0, walkthroughProgress));
-      railCurve.getPointAt(t, markerPos);
-      markerRef.current.position.set(markerPos.x, 0.3, markerPos.z);
+      mainCurve.getPointAt(t, markerPos);
+      markerRef.current.position.set(markerPos.x, 0.34, markerPos.z);
     }
     if (ringRef.current) {
-      const s = 1 + 0.32 * Math.sin(tClock * 3.0);
+      const s = 1 + 0.3 * Math.sin(tClock * 3.1);
       ringRef.current.scale.set(s, s, 1);
     }
     if (z6RelicRef.current) {
@@ -231,96 +229,103 @@ function ArchitecturalModelScene({
 
   return (
     <group>
-      {/* Studio architectural lighting (warm key + cool rim + soft fill) */}
-      <ambientLight intensity={0.42} color="#f3efe6" />
-      <hemisphereLight args={['#fbf7ee', '#4c463d', 0.52]} />
+      {/* High-end architectural presentation studio lighting */}
+      <ambientLight intensity={0.44} color="#f5f0e6" />
+      <hemisphereLight args={['#fcf8f0', '#4c463c', 0.56]} />
       <directionalLight
-        position={[22, 28, 22]}
-        intensity={1.35}
-        color="#fff4e0"
+        position={[20, 30, 22]}
+        intensity={1.4}
+        color="#fff4de"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-18}
         shadow-camera-right={18}
         shadow-camera-top={16}
         shadow-camera-bottom={-16}
-        shadow-bias={-0.0005}
+        shadow-bias={-0.0004}
       />
-      <directionalLight position={[-18, 12, -16]} intensity={0.45} color="#cbd8ea" />
-      {/* Cool blue glow inside Z6 sanctuary */}
-      <pointLight position={[7.4 - CX, 2.2, 8.2 - CZ]} intensity={14} distance={9} color="#3b8cff" />
+      <directionalLight position={[-18, 12, -14]} intensity={0.45} color="#cad8ec" />
+      {/* Cool teal glow inside Z6 Blue Glass Special Display */}
+      <pointLight position={[5.6 - CX, 2.1, 6.8 - CZ]} intensity={14} distance={9} color="#38bdf8" />
 
-      {/* SketchUp / AutoCAD Drafting OrbitControls */}
       <OrbitControls
         ref={controlsRef}
         makeDefault
         enableDamping
         dampingFactor={0.07}
-        target={[0, 0.5, 0]}
-        minDistance={11}
-        maxDistance={52}
-        minPolarAngle={0.22}
+        target={[0, 0.4, 0]}
+        minDistance={12}
+        maxDistance={50}
+        minPolarAngle={0.18}
         maxPolarAngle={Math.PI / 2 - 0.14}
       />
 
-      {/* Subtle Architectural Ground Grid (AutoCAD / SketchUp presentation table) */}
+      {/* Precision Metric Drafting Grid */}
       <Grid
         position={[0, -0.58, 0]}
         args={[64, 64]}
         cellSize={1}
-        cellThickness={0.5}
-        cellColor="#b8b1a2"
+        cellThickness={0.45}
+        cellColor="#beb7a7"
         sectionSize={4}
-        sectionThickness={1}
-        sectionColor="#8e8677"
+        sectionThickness={0.95}
+        sectionColor="#8e8676"
         fadeDistance={48}
         fadeStrength={1.2}
       />
 
-      {/* Soft grounded shadow beneath the plinth */}
-      <ContactShadows
-        position={[0, -0.56, 0]}
-        opacity={0.38}
-        scale={46}
-        blur={2.2}
-        far={12}
-      />
+      <ContactShadows position={[0, -0.55, 0]} opacity={0.42} scale={44} blur={2.4} far={12} />
 
-      {/* Architectural Presentation Plinth Slab */}
+      {/* Main Presentation Plinth (matches exact building footprint + recessed NE courtyard!) */}
       <mesh position={[0, -0.32, 0]} castShadow receiveShadow>
         <boxGeometry args={[W + 1.0, 0.52, D + 1.0]} />
-        <meshStandardMaterial color="#1f1e1b" roughness={0.78} metalness={0.12} />
+        <meshStandardMaterial color="#1d1c19" roughness={0.78} metalness={0.1} />
       </mesh>
-      {/* Interior floor slab */}
+      {/* Exhibition Interior Floor Slab */}
       <mesh position={[0, 0, 0]} receiveShadow>
-        <boxGeometry args={[W, 0.12, D]} />
-        <meshStandardMaterial color="#cfc5b2" roughness={0.72} />
+        <boxGeometry args={[W, 0.1, D]} />
+        <meshStandardMaterial color="#d8ceb9" roughness={0.72} />
       </mesh>
 
-      {/* Architectural Cutaway Perimeter Walls with Dark Section Caps */}
-      {/* North Wall (z=0) */}
-      <SectionWall position={[0, 1.35, -CZ + 0.14]} size={[W, 2.7, 0.28]} />
-      {/* East Wall (x=24) */}
-      <SectionWall position={[CX - 0.14, 1.35, 0]} size={[0.28, 2.7, D]} />
-      {/* South Wall (z=16.2) split for Main Entrance opening at x=15.0 */}
-      <SectionWall position={[-CX + 6.9, 0.72, CZ - 0.14]} size={[13.8, 1.44, 0.26]} color="#dfd9cc" />
-      <SectionWall position={[CX - 3.9, 0.72, CZ - 0.14]} size={[7.8, 1.44, 0.26]} color="#dfd9cc" />
-      {/* West Wall (x=0) split for far-left Fire Exit at z=15.55 */}
-      <SectionWall position={[-CX + 0.14, 1.35, -CZ + 7.45]} size={[0.28, 2.7, 14.9]} />
+      {/* NW Exterior Planter Strip (A–B, z=0–0.85) */}
+      <mesh position={[-CX + 3.6, 0.18, -CZ + 0.42]} receiveShadow>
+        <boxGeometry args={[7.2, 0.34, 0.84]} />
+        <meshStandardMaterial color="#5c7d3c" roughness={0.9} />
+      </mesh>
+      {/* NE Recessed Exterior Courtyard Garden Notch (E–F, x=20.4–24.0, z=0–5.0) */}
+      <mesh position={[CX - 1.8, 0.14, -CZ + 2.5]} receiveShadow>
+        <boxGeometry args={[3.6, 0.24, 5.0]} />
+        <meshStandardMaterial color="#678a43" roughness={0.92} />
+      </mesh>
 
-      {/* Color-Coded Clickable 3D Zone Floor Slabs (Z1–Z7) */}
+      {/* Exact Structural Cutaway Walls */}
+      {/* North Wall (A→E, x=0–20.4) */}
+      <SectionWall position={[-CX + 10.2, 1.35, -CZ + 0.16]} size={[20.4, 2.7, 0.32]} />
+      {/* Courtyard West Return Wall (along E, z=0–5.0) */}
+      <SectionWall position={[20.4 - CX, 1.35, -CZ + 2.5]} size={[0.3, 2.7, 5.0]} />
+      {/* Courtyard South Wall (E→F, z=5.0) */}
+      <SectionWall position={[CX - 1.8, 1.35, 5.0 - CZ]} size={[3.6, 2.7, 0.3]} />
+      {/* East Wall (F, z=5.0–16.2) */}
+      <SectionWall position={[CX - 0.16, 1.35, -CZ + 10.6]} size={[0.32, 2.7, 11.2]} />
+      {/* South Wall split for Main Entrance D (x=16.8) */}
+      <SectionWall position={[-CX + 7.8, 0.65, CZ - 0.16]} size={[15.6, 1.3, 0.3]} color="#e2dcd0" />
+      <SectionWall position={[CX - 2.9, 0.65, CZ - 0.16]} size={[5.8, 1.3, 0.3]} color="#e2dcd0" />
+      {/* West Wall split for EXIT (from AV) at z=15.0 */}
+      <SectionWall position={[-CX + 0.16, 1.35, -CZ + 7.1]} size={[0.32, 2.7, 14.2]} />
+
+      {/* Color-Coded Clickable 3D Zone Floor Slabs (Official REV A Theme Colors!) */}
       {MUSEUM_ZONES.map((zone) => {
         const isActive = activeZone === zone.id;
         const isHovered = hoveredZone === zone.id;
         const px = zone.bounds.x + zone.bounds.width / 2 - CX;
         const pz = zone.bounds.z + zone.bounds.depth / 2 - CZ;
-        const elev = isActive ? 0.16 : isHovered ? 0.12 : 0.07;
-        const zoneHex = ZONE_COLORS[zone.id];
+        const elev = isActive ? 0.16 : isHovered ? 0.11 : 0.06;
+        const hex = ZONE_COLORS[zone.id];
 
         return (
           <mesh
             key={zone.id}
-            position={[px, elev / 2 + 0.055, pz]}
+            position={[px, elev / 2 + 0.05, pz]}
             receiveShadow
             onClick={(e) => {
               e.stopPropagation();
@@ -336,167 +341,160 @@ function ArchitecturalModelScene({
               document.body.style.cursor = 'auto';
             }}
           >
-            <boxGeometry args={[zone.bounds.width - 0.18, elev, zone.bounds.depth - 0.18]} />
+            <boxGeometry args={[zone.bounds.width - 0.16, elev, zone.bounds.depth - 0.16]} />
             <meshStandardMaterial
-              color={zoneHex}
-              emissive={zoneHex}
-              emissiveIntensity={isActive ? 0.28 : isHovered ? 0.18 : 0.05}
+              color={hex}
+              emissive={hex}
+              emissiveIntensity={isActive ? 0.32 : isHovered ? 0.2 : 0.06}
               roughness={0.58}
-              metalness={0.05}
               transparent
-              opacity={isActive ? 0.96 : 0.78}
+              opacity={isActive ? 0.94 : 0.72}
             />
           </mesh>
         );
       })}
 
-      {/* Zone 1: Reception Desk, Interactive Book Lectern, Flag & Tiger */}
-      <group>
-        <mesh position={[19.2 - CX, 0.56, 15.1 - CZ]} castShadow receiveShadow>
-          <boxGeometry args={[3.2, 0.96, 0.85]} />
-          <meshStandardMaterial color="#4a3a2a" roughness={0.62} />
-        </mesh>
-        <mesh position={[19.2 - CX, 1.07, 15.1 - CZ]} castShadow>
-          <boxGeometry args={[3.32, 0.08, 0.94]} />
-          <meshStandardMaterial color="#ebe5d8" roughness={0.42} />
-        </mesh>
-        <mesh position={[15.3 - CX, 0.52, 13.1 - CZ]} castShadow>
-          <boxGeometry args={[0.96, 0.88, 0.68]} />
-          <meshStandardMaterial color="#2e2822" roughness={0.55} />
-        </mesh>
-        <mesh position={[22.3 - CX, 1.25, 14.3 - CZ]} castShadow>
-          <boxGeometry args={[0.24, 2.3, 2.0]} />
-          <meshStandardMaterial color="#1f1e1c" roughness={0.75} />
-        </mesh>
-      </group>
+      {/* Z1: Red Interactive Book wall, Flag, Sculpted Tiger pedestal, Reception & Kiosk */}
+      <mesh position={[14.3 - CX, 0.72, 11.9 - CZ]} castShadow>
+        <boxGeometry args={[2.1, 1.32, 0.55]} />
+        <meshStandardMaterial color="#8B1A1A" roughness={0.62} />
+      </mesh>
+      <mesh position={[16.9 - CX, 0.56, 11.9 - CZ]} castShadow>
+        <boxGeometry args={[2.2, 0.96, 0.72]} />
+        <meshStandardMaterial color="#d2c8b6" roughness={0.55} />
+      </mesh>
+      <mesh position={[16.9 - CX, 1.22, 11.9 - CZ]} castShadow>
+        <boxGeometry args={[0.95, 0.42, 0.38]} />
+        <meshStandardMaterial color="#c4943e" metalness={0.55} roughness={0.35} />
+      </mesh>
+      <mesh position={[20.8 - CX, 0.54, 15.0 - CZ]} castShadow>
+        <boxGeometry args={[3.1, 0.96, 0.82]} />
+        <meshStandardMaterial color="#4a3a2a" roughness={0.62} />
+      </mesh>
+      <mesh position={[23.0 - CX, 0.82, 14.3 - CZ]} castShadow>
+        <boxGeometry args={[0.62, 1.48, 0.62]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.4} />
+      </mesh>
 
-      {/* Zone 2: Portrait Gallery partition + framed gallery plates */}
-      <SectionWall position={[18.2 - CX, 1.15, 11.4 - CZ]} size={[0.24, 2.15, 2.6]} />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} position={[CX - 0.34, 1.45, 6.6 + i * 1.48 - CZ]} castShadow>
-          <boxGeometry args={[0.08, 1.22, 0.95]} />
-          <meshStandardMaterial color="#2a2723" roughness={0.5} />
-        </mesh>
-      ))}
+      {/* Z2: Maroon Portrait Wing wall panels + Golden Tiger Mural alcove */}
+      <mesh position={[18.8 - CX, 1.25, 1.0 - CZ]} castShadow>
+        <boxGeometry args={[2.6, 2.2, 0.16]} />
+        <meshStandardMaterial color="#c4943e" roughness={0.5} metalness={0.3} />
+      </mesh>
+      <mesh position={[CX - 0.36, 1.35, 8.6 - CZ]} castShadow>
+        <boxGeometry args={[0.1, 1.35, 4.4]} />
+        <meshStandardMaterial color="#2a2220" roughness={0.55} />
+      </mesh>
 
-      {/* Zone 3: Real thick extruded 270° Curved Projection Drum Wall + Timber Bench */}
+      {/* Z3: Curved NW-facing "1944" Wall + South Seated Diorama Alcove */}
       <mesh
-        geometry={curvedDrumGeo}
-        position={[13.5 - CX, 0.08, 8.5 - CZ]}
+        geometry={curvedZ3Geo}
+        position={[13.8 - CX, 0.08, 8.3 - CZ]}
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color="#2a2722" roughness={0.78} />
+        <meshStandardMaterial color="#6e7346" roughness={0.78} />
       </mesh>
-      <mesh position={[13.55 - CX, 0.36, 9.65 - CZ]} castShadow>
-        <boxGeometry args={[1.9, 0.44, 0.56]} />
-        <meshStandardMaterial color="#7a5a3a" roughness={0.62} />
+      {/* South AV Diorama Booth */}
+      <mesh position={[11.6 - CX, 0.82, 9.8 - CZ]} castShadow>
+        <boxGeometry args={[2.7, 1.5, 2.4]} />
+        <meshStandardMaterial color="#3c4654" roughness={0.72} />
       </mesh>
 
-      {/* Zone 4: Timeline Wall Panels & Glass Display Cases */}
-      {[0, 1, 2, 3].map((i) => {
-        const x = 8.9 + i * 2.55 - CX;
-        return (
-          <group key={i} position={[x, 0, 1.0 - CZ]}>
-            <mesh position={[0, 1.38, -0.68]} castShadow>
-              <boxGeometry args={[1.95, 1.15, 0.08]} />
-              <meshStandardMaterial color="#23211d" roughness={0.6} />
-            </mesh>
-            <mesh position={[0, 0.46, 0.18]} castShadow>
-              <boxGeometry args={[1.65, 0.72, 0.68]} />
-              <meshStandardMaterial color="#2f2c27" roughness={0.68} />
-            </mesh>
-            <mesh position={[0, 1.02, 0.18]}>
-              <boxGeometry args={[1.6, 0.44, 0.64]} />
-              <meshPhysicalMaterial color="#eef5f7" transparent opacity={0.34} roughness={0.1} />
-            </mesh>
-          </group>
-        );
-      })}
+      {/* Z4: Maroon Flag Hoisting Feature Wall (C–D) + Horizontal Timeline Vitrine */}
+      <mesh position={[14.1 - CX, 1.32, 0.42 - CZ]} castShadow>
+        <boxGeometry args={[5.2, 2.4, 0.2]} />
+        <meshStandardMaterial color="#7A2E3A" roughness={0.78} />
+      </mesh>
+      <mesh position={[14.1 - CX, 0.54, 1.65 - CZ]} castShadow>
+        <boxGeometry args={[3.8, 0.86, 0.85]} />
+        <meshStandardMaterial color="#e8e0cf" roughness={0.55} />
+      </mesh>
 
-      {/* Zone 5: Horizontal & Vertical Glass Vitrines + Ceiling-Hung Overhead Frames */}
-      <group>
-        <mesh position={[2.2 - CX, 0.48, 1.3 - CZ]} castShadow>
-          <boxGeometry args={[2.1, 0.76, 0.85]} />
-          <meshStandardMaterial color="#332f29" roughness={0.65} />
+      {/* Z5: Full-width North Multi-Case Showcase + 3 West Vertical Cases */}
+      <mesh position={[3.6 - CX, 0.62, 1.65 - CZ]} castShadow>
+        <boxGeometry args={[5.8, 1.05, 0.92]} />
+        <meshStandardMaterial color="#dcd4c4" roughness={0.58} />
+      </mesh>
+      {[3.8, 6.2, 8.4].map((z, i) => (
+        <mesh key={i} position={[0.92 - CX, 0.72, z - CZ]} castShadow>
+          <boxGeometry args={[0.85, 1.32, 1.25]} />
+          <meshStandardMaterial color="#d4ccb8" roughness={0.55} />
         </mesh>
-        <mesh position={[5.2 - CX, 0.48, 1.3 - CZ]} castShadow>
-          <boxGeometry args={[1.7, 0.76, 0.85]} />
-          <meshStandardMaterial color="#332f29" roughness={0.65} />
-        </mesh>
-        {[3.8, 6.2, 8.4].map((z, i) => (
-          <group key={i} position={[0.95 - CX, 0, z - CZ]}>
-            <mesh position={[0, 0.42, 0]} castShadow>
-              <boxGeometry args={[0.82, 0.65, 1.06]} />
-              <meshStandardMaterial color="#302c27" roughness={0.7} />
-            </mesh>
-            <mesh position={[0, 1.3, 0]}>
-              <boxGeometry args={[0.78, 1.15, 1.02]} />
-              <meshPhysicalMaterial color="#edf3f5" transparent opacity={0.32} roughness={0.1} />
-            </mesh>
-          </group>
-        ))}
-        {/* Translucent suspended ceiling-frame indicator inside Z5 */}
-        <mesh position={[3.2 - CX, 2.25, 5.4 - CZ]} castShadow>
-          <boxGeometry args={[2.0, 0.08, 0.14]} />
-          <meshStandardMaterial color="#c46c2b" roughness={0.5} />
-        </mesh>
-      </group>
+      ))}
 
-      {/* Zone 6: Glowing Translucent Blue Glass Special Display Sanctuary */}
-      <group position={[7.4 - CX, 0, 8.2 - CZ]}>
-        <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.9, 1.0, 0.9]} />
-          <meshStandardMaterial color="#141b26" roughness={0.5} metalness={0.25} />
+      {/* Z6: Elongated North–South Translucent Teal Blue Glass Enclosure */}
+      <group position={[5.6 - CX, 0, 6.8 - CZ]}>
+        <mesh position={[0, 0.48, 0]} castShadow>
+          <boxGeometry args={[1.15, 0.82, 3.6]} />
+          <meshStandardMaterial color="#132533" roughness={0.48} />
         </mesh>
-        <mesh ref={z6RelicRef} position={[0, 1.38, 0]} castShadow>
-          <octahedronGeometry args={[0.26, 0]} />
+        <mesh ref={z6RelicRef} position={[0, 1.25, 0]} castShadow>
+          <octahedronGeometry args={[0.28, 0]} />
           <meshStandardMaterial
             color="#e2be6e"
-            emissive="#2563c2"
-            emissiveIntensity={0.5}
+            emissive="#0ea5e9"
+            emissiveIntensity={0.65}
             metalness={0.9}
-            roughness={0.15}
+            roughness={0.14}
           />
         </mesh>
-        <mesh position={[0, 1.25, 0]}>
-          <boxGeometry args={[1.68, 2.15, 1.68]} />
+        <mesh position={[0, 1.15, 0]}>
+          <boxGeometry args={[2.05, 2.05, 4.5]} />
           <meshPhysicalMaterial
-            color="#3585ff"
-            emissive="#1e62d0"
-            emissiveIntensity={0.55}
+            color="#1F8A9C"
+            emissive="#0ea5e9"
+            emissiveIntensity={0.48}
             transparent
             opacity={0.44}
             roughness={0.08}
-            metalness={0.18}
+            metalness={0.16}
           />
-        </mesh>
-        <mesh position={[0, 2.34, 0]}>
-          <boxGeometry args={[1.76, 0.08, 1.76]} />
-          <meshStandardMaterial color="#0f1726" roughness={0.4} metalness={0.6} />
         </mesh>
       </group>
 
-      {/* Zone 7: Acoustic Partition, Dark Screen & 36 Sculpted Mini Auditorium Seats */}
-      <SectionWall position={[7.45 - CX, 1.05, 14.3 - CZ]} size={[0.22, 1.95, 3.6]} color="#2a2723" />
-      <mesh position={[0.32 - CX, 1.2, 12.9 - CZ]} castShadow>
-        <boxGeometry args={[0.16, 2.1, 4.4]} />
-        <meshStandardMaterial color="#0c0c0b" roughness={0.75} />
+      {/* Z7: Dark Acoustic Partition, West Screen & 36 Seats */}
+      <SectionWall position={[7.2 - CX, 1.05, 13.4 - CZ]} size={[0.22, 1.95, 5.6]} color="#2b313d" />
+      <mesh position={[0.36 - CX, 1.2, 13.0 - CZ]} castShadow>
+        <boxGeometry args={[0.16, 2.1, 4.6]} />
+        <meshStandardMaterial color="#0b0c0f" roughness={0.72} />
       </mesh>
       {seatPositions.map(([sx, sy, sz], i) => (
         <group key={i} position={[sx, sy + 0.12, sz]}>
           <mesh position={[0, 0.16, 0]} castShadow>
-            <boxGeometry args={[0.38, 0.12, 0.42]} />
-            <meshStandardMaterial color="#6e543a" roughness={0.72} />
+            <boxGeometry args={[0.36, 0.12, 0.4]} />
+            <meshStandardMaterial color="#707887" roughness={0.75} />
           </mesh>
-          <mesh position={[0.16, 0.36, 0]} castShadow>
-            <boxGeometry args={[0.08, 0.38, 0.42]} />
-            <meshStandardMaterial color="#4a3826" roughness={0.75} />
+          <mesh position={[0.15, 0.36, 0]} castShadow>
+            <boxGeometry args={[0.08, 0.36, 0.4]} />
+            <meshStandardMaterial color="#4b5563" roughness={0.78} />
           </mesh>
         </group>
       ))}
 
-      {/* OHS / Health & Safety: Illuminated Green Fire Exits */}
+      {/* EXACT Main One-Way Route (Bold Cream/Green Arrows: Entrance D → Z1 → Z2 → Z4 → Z5 → Z6 → Z7 → EXIT) */}
+      <mesh geometry={mainTubeGeo}>
+        <meshStandardMaterial color="#22c55e" emissive="#16a34a" emissiveIntensity={1.15} />
+      </mesh>
+      {mainArrows.map((arrow, i) => (
+        <mesh key={`ma-${i}`} position={arrow.pos} quaternion={arrow.quat}>
+          <coneGeometry args={[0.24, 0.58, 8]} />
+          <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={1.5} />
+        </mesh>
+      ))}
+
+      {/* Secondary Return Branch (Z7/Z6 → Z4/Z3 → Main Exit D) */}
+      <mesh geometry={returnTubeGeo}>
+        <meshStandardMaterial color="#edeae1" emissive="#b5b0a2" emissiveIntensity={0.45} />
+      </mesh>
+      {returnArrows.map((arrow, i) => (
+        <mesh key={`ra-${i}`} position={arrow.pos} quaternion={arrow.quat}>
+          <coneGeometry args={[0.16, 0.42, 8]} />
+          <meshStandardMaterial color="#edeae1" emissive="#d6d0c0" emissiveIntensity={0.65} />
+        </mesh>
+      ))}
+
+      {/* OHS: Illuminated Green Exits (Main D & Far-Left AV Exit) + Red Fire Extinguishers */}
       {FIRE_EXITS.map((exit) => (
         <ExitBeacon
           key={exit.id}
@@ -504,29 +502,6 @@ function ArchitecturalModelScene({
           rotationY={exit.rotationY}
         />
       ))}
-
-      {/* OHS: Vibrant Green Emergency Escape Floor Paths + Directional Arrows */}
-      {egressGeos.map((geo, i) => (
-        <mesh key={i} geometry={geo}>
-          <meshStandardMaterial
-            color="#22c55e"
-            emissive="#16a34a"
-            emissiveIntensity={1.25}
-          />
-        </mesh>
-      ))}
-      {egressArrows.map((arrow, i) => (
-        <mesh key={`arr-${i}`} position={arrow.pos} quaternion={arrow.quat}>
-          <coneGeometry args={[0.24, 0.56, 8]} />
-          <meshStandardMaterial
-            color="#4ade80"
-            emissive="#22c55e"
-            emissiveIntensity={1.45}
-          />
-        </mesh>
-      ))}
-
-      {/* OHS: Red Fire Extinguisher Markers */}
       {FIRE_EXTINGUISHERS.map((ext) => (
         <mesh key={ext.id} position={[ext.x - CX, 0.55, ext.z - CZ]} castShadow>
           <cylinderGeometry args={[0.14, 0.14, 0.72, 12]} />
@@ -534,35 +509,19 @@ function ArchitecturalModelScene({
         </mesh>
       ))}
 
-      {/* Outdoor Assembly / Muster Point outside Main Entrance */}
-      <mesh position={[15.0 - CX, -0.02, CZ + 1.5]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.62, 0.85, 32]} />
-        <meshBasicMaterial color="#16a34a" side={THREE.DoubleSide} />
-      </mesh>
-
-      {/* Guided Rail Spline */}
-      <mesh geometry={tubeGeo}>
-        <meshStandardMaterial
-          color={compact ? '#edeae1' : '#8B1A1A'}
-          emissive={compact ? '#8B1A1A' : '#4a0c0c'}
-          emissiveIntensity={0.3}
-          roughness={0.4}
-        />
-      </mesh>
-
-      {/* Live Animated Visitor Beacon Marker */}
-      <group ref={markerRef} position={[15.0 - CX, 0.3, 15.2 - CZ]}>
+      {/* Live Visitor Position Beacon */}
+      <group ref={markerRef} position={[16.8 - CX, 0.34, 15.2 - CZ]}>
         <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]}>
-          <ringGeometry args={[0.42, 0.64, 24]} />
+          <ringGeometry args={[0.42, 0.66, 24]} />
           <meshBasicMaterial color="#8B1A1A" side={THREE.DoubleSide} />
         </mesh>
-        <mesh position={[0, 0.72, 0]}>
-          <cylinderGeometry args={[0.09, 0.09, 1.45, 12]} />
-          <meshStandardMaterial color="#8B1A1A" emissive="#8B1A1A" emissiveIntensity={0.45} />
+        <mesh position={[0, 0.75, 0]}>
+          <cylinderGeometry args={[0.09, 0.09, 1.5, 12]} />
+          <meshStandardMaterial color="#8B1A1A" emissive="#8B1A1A" emissiveIntensity={0.5} />
         </mesh>
-        <mesh position={[0, 1.55, 0]}>
+        <mesh position={[0, 1.58, 0]}>
           <sphereGeometry args={[0.34, 16, 16]} />
-          <meshStandardMaterial color="#edeae1" emissive="#8B1A1A" emissiveIntensity={0.35} />
+          <meshStandardMaterial color="#edeae1" emissive="#8B1A1A" emissiveIntensity={0.4} />
         </mesh>
       </group>
     </group>
@@ -612,17 +571,18 @@ export function IsometricFloorPlan3D({
         />
       </Canvas>
 
-      {/* Top HUD: Model Label + Orbit/Reset + OHS Safety Trigger */}
+      {/* Top HUD */}
       <div className="absolute top-2 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none font-archival text-[9px] uppercase tracking-[0.14em] text-[#0A0A09]/80">
         <span>
-          {isMinimap ? 'Drag to Orbit · 3D Map' : '3D Architectural Model · Drag to Orbit · Scroll to Zoom'}
+          {isMinimap
+            ? 'Approved Plan · 3D Map'
+            : 'REV A Approved Plan (24×16.2m) · Drag to Orbit · Scroll to Zoom'}
         </span>
         <div className="flex items-center gap-1.5 pointer-events-auto">
           {onOpenSafety && (
             <button
               type="button"
               onClick={onOpenSafety}
-              title="Open OHS Fire Safety & Exit Briefing"
               className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#15803d] bg-[#15803d] text-[#ffffff] hover:bg-[#166534] cursor-pointer"
             >
               <ShieldAlert className="w-2.5 h-2.5" />
@@ -632,8 +592,7 @@ export function IsometricFloorPlan3D({
           <button
             type="button"
             onClick={() => setResetSignal((n) => n + 1)}
-            title="Reset 3D view angle"
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#0A0A09] bg-[#EDEAE1]/95 hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#0A0A09] bg-[#EDEAE1]/95 hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer"
           >
             <RotateCcw className="w-2.5 h-2.5" />
             {!isMinimap && <span>Reset</span>}
@@ -641,7 +600,7 @@ export function IsometricFloorPlan3D({
         </div>
       </div>
 
-      {/* Bottom color-coded quick-teleport strip */}
+      {/* Color-Coded Official Legend Quick-Teleport Strip */}
       <div
         className={`absolute left-0 right-0 bottom-0 flex items-center justify-between gap-px bg-[#0A0A09] border-t border-[#0A0A09] ${
           isMinimap ? 'text-[9px]' : 'text-[10px]'

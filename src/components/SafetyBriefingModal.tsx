@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { SAFETY_BRIEFING_COPY } from '../data/safetyBriefing';
-import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore } from '../store/useMuseumStore';
 
 interface SafetyBriefingModalProps {
   open: boolean;
@@ -10,12 +10,7 @@ interface SafetyBriefingModalProps {
   showHomeLink?: boolean;
 }
 
-const LANGS: { code: MuseumLanguage; label: string }[] = [
-  { code: 'EN', label: 'EN' },
-  { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
-  { code: 'HI', label: 'हिं' },
-  { code: 'JA', label: '日本語' },
-];
+const LANGS = LANGUAGE_ORDER;
 
 export function SafetyBriefingModal({
   open,

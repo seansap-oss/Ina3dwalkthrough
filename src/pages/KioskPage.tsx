@@ -4,16 +4,11 @@ import { ArrowRight, BookOpen, Box, Compass, Home, RotateCcw } from 'lucide-reac
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
 import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
 import { getZoneById, MUSEUM_ZONES } from '../data/museumManifest';
-import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore } from '../store/useMuseumStore';
 
 const INACTIVITY_RESET_SECONDS = 90;
 
-const LANG_OPTIONS: { code: MuseumLanguage; label: string }[] = [
-  { code: 'EN', label: 'EN' },
-  { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
-  { code: 'HI', label: 'हिं' },
-  { code: 'JA', label: '日本語' },
-];
+const LANG_OPTIONS = LANGUAGE_ORDER;
 
 function formatIstClock(now: Date): string {
   try {

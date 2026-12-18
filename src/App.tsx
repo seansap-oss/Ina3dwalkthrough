@@ -4,6 +4,7 @@ import { WalkthroughPage } from './pages/WalkthroughPage';
 import { BookPage } from './pages/BookPage';
 import { HologramPage } from './pages/HologramPage';
 import { KioskPage } from './pages/KioskPage';
+import { AdminPage } from './pages/AdminPage';
 
 export function App() {
   return (
@@ -14,6 +15,7 @@ export function App() {
         <Route path="/book" element={<BookPage />} />
         <Route path="/hologram" element={<HologramPage />} />
         <Route path="/kiosk" element={<KioskPage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

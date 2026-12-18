@@ -10,14 +10,9 @@ import {
 import { ArchivalDossierModal } from '../components/ArchivalDossierModal';
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
 import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
-import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore } from '../store/useMuseumStore';
 
-const LANGUAGE_LABELS: { code: MuseumLanguage; label: string }[] = [
-  { code: 'EN', label: 'EN' },
-  { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
-  { code: 'HI', label: 'हिं' },
-  { code: 'JA', label: '日本語' },
-];
+const LANGUAGE_LABELS = LANGUAGE_ORDER;
 
 export function LandingPage() {
   const language = useMuseumStore((s) => s.language);
@@ -576,6 +571,9 @@ export function LandingPage() {
               <Link to="/kiosk" className="hover:opacity-65 transition-opacity">
                 Kiosk
               </Link>
+              <Link to="/admin" className="hover:opacity-65 transition-opacity">
+                Admin CMS
+              </Link>
             </div>
           </div>
 
@@ -588,7 +586,7 @@ export function LandingPage() {
 
           <div className="pt-4 flex flex-wrap items-center justify-between gap-4 font-archival text-[10px] uppercase tracking-[0.16em] text-[#EDEAE1]/50">
             <span>Archival Digital Twin · Stage 2 Editorial Landing</span>
-            <span>EN / ꯃꯩꯇꯩꯂꯣꯟ / हिं / 日本語</span>
+            <span>EN / हिं / ꯃꯩꯇꯩꯂꯣꯟ / 日本語</span>
           </div>
         </div>
       </footer>
