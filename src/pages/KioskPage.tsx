@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BookOpen, Box, Compass, Home, RotateCcw } from 'lucide-react';
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
+import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
 import { getZoneById, MUSEUM_ZONES } from '../data/museumManifest';
 import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
 
@@ -11,6 +12,7 @@ const LANG_OPTIONS: { code: MuseumLanguage; label: string }[] = [
   { code: 'EN', label: 'EN' },
   { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
   { code: 'HI', label: 'हिं' },
+  { code: 'JA', label: '日本語' },
 ];
 
 function formatIstClock(now: Date): string {
@@ -37,6 +39,7 @@ export function KioskPage() {
 
   const [secondsLeft, setSecondsLeft] = useState(INACTIVITY_RESET_SECONDS);
   const [clockText, setClockText] = useState(() => formatIstClock(new Date()));
+  const [safetyOpen, setSafetyOpen] = useState(false);
 
   // Live IST status clock
   useEffect(() => {
@@ -133,7 +136,10 @@ export function KioskPage() {
         {/* Left: Live 3D Isometric Floor Plan */}
         <section className="lg:col-span-7 border-b lg:border-b-0 lg:border-r border-[#0A0A09] min-h-[380px] lg:min-h-0 flex flex-col">
           <div className="flex-1 relative min-h-[360px]">
-            <IsometricFloorPlan3D variant="embedded" />
+            <IsometricFloorPlan3D
+              variant="embedded"
+              onOpenSafety={() => setSafetyOpen(true)}
+            />
           </div>
 
           {/* Large touch zone selector bar */}
@@ -245,6 +251,11 @@ export function KioskPage() {
           </div>
         </section>
       </main>
+
+      <SafetyBriefingModal
+        open={safetyOpen}
+        onClose={() => setSafetyOpen(false)}
+      />
     </div>
   );
 }

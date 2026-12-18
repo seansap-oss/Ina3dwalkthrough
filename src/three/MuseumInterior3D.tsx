@@ -3,6 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MUSEUM_DIMENSIONS } from '../data/museumManifest';
 import {
+  ESCAPE_PATH_SEGMENTS,
+  FIRE_EXITS,
+  FIRE_EXTINGUISHERS,
+} from '../data/safetyBriefing';
+import {
   createAzadHindFlagTexture,
   createBookSpreadTexture,
   createCurved1944WallTexture,
@@ -128,6 +133,40 @@ export function MuseumInterior3D() {
   const bookTex = useMemo(() => createBookSpreadTexture(), []);
   const theatreTex = useMemo(() => createTheatreScreenTexture(), []);
 
+  // Glowing green ISO floor emergency escape route tubes
+  const escapeTubeGeos = useMemo(() => {
+    return ESCAPE_PATH_SEGMENTS.map((pts) => {
+      const curve = new THREE.CatmullRomCurve3(
+        pts.map(([x, z]) => new THREE.Vector3(x, 0.025, z)),
+        false,
+        'catmullrom',
+        0.16
+      );
+      return new THREE.TubeGeometry(curve, 52, 0.032, 6, false);
+    });
+  }, []);
+
+  // Crisp illuminated ISO FIRE EXIT sign texture
+  const fireExitTex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 160;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#dcfce7';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 144);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 68px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FIRE EXIT →', 256, 84);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+
   const portraits = useMemo(
     () => [
       createPortraitTexture('Netaji Subhas Bose', 'Supreme Commander', '1943', 0),
@@ -175,8 +214,10 @@ export function MuseumInterior3D() {
       theatreTex.dispose();
       portraits.forEach((p) => p.dispose());
       timelines.forEach((t) => t.dispose());
+      escapeTubeGeos.forEach((g) => g.dispose());
+      fireExitTex.dispose();
     };
-  }, [floorTex, wallTex, curved1944Tex, flagTex, bookTex, theatreTex, portraits, timelines]);
+  }, [floorTex, wallTex, curved1944Tex, flagTex, bookTex, theatreTex, portraits, timelines, escapeTubeGeos, fireExitTex]);
 
   // Subtle slow rotation for the central Z6 Blue Glass relic emblem
   const relicRef = useRef<THREE.Mesh>(null);
@@ -665,6 +706,62 @@ export function MuseumInterior3D() {
             <meshStandardMaterial color="#edeae1" emissive="#edeae1" emissiveIntensity={0.65} />
           </mesh>
         </group>
+      </group>
+
+      {/* =================================================================
+          OHS / HEALTH & SAFETY: ILLUMINATED FIRE EXITS, FLOOR STRIPS & EXTINGUISHERS
+         ================================================================= */}
+      <group>
+        {/* Glowing green ISO FIRE EXIT signs above Z1 Entrance & Z7 Far-Left Exit */}
+        {FIRE_EXITS.map((exit) => (
+          <group key={exit.id} position={[exit.x, 2.95, exit.z]} rotation={[0, exit.rotationY, 0]}>
+            <mesh>
+              <boxGeometry args={[1.05, 0.34, 0.08]} />
+              <meshStandardMaterial color="#0f2918" roughness={0.5} />
+            </mesh>
+            <mesh position={[0, 0, 0.045]}>
+              <planeGeometry args={[0.98, 0.29]} />
+              <meshStandardMaterial
+                map={fireExitTex}
+                emissive="#22c55e"
+                emissiveMap={fireExitTex}
+                emissiveIntensity={1.25}
+              />
+            </mesh>
+            <pointLight position={[0, -0.2, 0.4]} intensity={2.2} distance={4.5} color="#4ade80" />
+          </group>
+        ))}
+
+        {/* Illuminated green emergency escape floor strips */}
+        {escapeTubeGeos.map((geo, i) => (
+          <mesh key={i} geometry={geo}>
+            <meshStandardMaterial
+              color="#22c55e"
+              emissive="#16a34a"
+              emissiveIntensity={0.75}
+              transparent
+              opacity={0.78}
+            />
+          </mesh>
+        ))}
+
+        {/* Wall-mounted red Fire Extinguishers */}
+        {FIRE_EXTINGUISHERS.map((ext) => (
+          <group key={ext.id} position={[ext.x, 0.65, ext.z]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[0.095, 0.095, 0.56, 14]} />
+              <meshStandardMaterial color="#b91c1c" roughness={0.38} metalness={0.3} />
+            </mesh>
+            <mesh position={[0, 0.32, 0]}>
+              <cylinderGeometry args={[0.045, 0.055, 0.1, 10]} />
+              <meshStandardMaterial color="#1a1917" metalness={0.7} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, 0.72, 0]}>
+              <boxGeometry args={[0.24, 0.18, 0.03]} />
+              <meshStandardMaterial color="#dc2626" emissive="#991b1b" emissiveIntensity={0.35} />
+            </mesh>
+          </group>
+        ))}
       </group>
     </group>
   );

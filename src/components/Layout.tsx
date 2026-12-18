@@ -17,7 +17,7 @@ const NAV_ITEMS = [
   { to: '/kiosk', label: 'Kiosk' },
 ] as const;
 
-const LANGUAGES: MuseumLanguage[] = ['EN', 'MEI', 'HI'];
+const LANGUAGES: MuseumLanguage[] = ['EN', 'MEI', 'HI', 'JA'];
 
 export function Layout({ children, forceProjection = false }: LayoutProps) {
   const language = useMuseumStore((s) => s.language);

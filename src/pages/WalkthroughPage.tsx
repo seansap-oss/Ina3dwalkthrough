@@ -1,39 +1,69 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ArrowLeft, Box, Play, X } from 'lucide-react';
+import { ArrowLeft, Box, Crosshair, Pause, Play, ShieldAlert, X } from 'lucide-react';
 import * as THREE from 'three';
 import {
   getRailWaypoints,
   getZoneAtProgress,
   GUIDED_RAIL_POINTS,
+  MUSEUM_DIMENSIONS,
+  MUSEUM_ZONES,
   type ExhibitItem,
   type ZoneManifest,
 } from '../data/museumManifest';
 import { MuseumInterior3D } from '../three/MuseumInterior3D';
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
+import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
 import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
 
 type WaypointWithZone = ExhibitItem & { zone: ZoneManifest; railT: number };
 
-const WALK_SPEED_MPS = 1.2; // ~1.2 m/s along the rail
+const WALK_SPEED_MPS = 1.25;
+const FPS_SPEED_MPS = 3.2;
+const ZONE_PAUSE_SECONDS = 3.2;
 const WAYPOINT_SLOW_RADIUS = 0.036;
 const WAYPOINT_PROMPT_RADIUS = 0.032;
 
-function GuidedRailCamera({
+const ZONE_CENTERS_T = MUSEUM_ZONES.map((z) => ({
+  id: z.id,
+  t: z.teleportT,
+}));
+
+function WalkthroughCameraRig({
+  mode,
   isWalkingRef,
+  isAutoPlayingRef,
+  pausedZonesRef,
+  autoPauseTimerRef,
   yawOffsetRef,
   pitchOffsetRef,
+  fpsYawRef,
+  fpsPitchRef,
+  fpsPosRef,
+  fpsKeysRef,
   slowFactorRef,
   progressRef,
   onProgressSample,
+  onAutoPauseChange,
+  onAutoComplete,
 }: {
+  mode: 'rail' | 'fps';
   isWalkingRef: React.MutableRefObject<boolean>;
+  isAutoPlayingRef: React.MutableRefObject<boolean>;
+  pausedZonesRef: React.MutableRefObject<Set<number>>;
+  autoPauseTimerRef: React.MutableRefObject<number>;
   yawOffsetRef: React.MutableRefObject<number>;
   pitchOffsetRef: React.MutableRefObject<number>;
+  fpsYawRef: React.MutableRefObject<number>;
+  fpsPitchRef: React.MutableRefObject<number>;
+  fpsPosRef: React.MutableRefObject<THREE.Vector3>;
+  fpsKeysRef: React.MutableRefObject<Set<string>>;
   slowFactorRef: React.MutableRefObject<number>;
   progressRef: React.MutableRefObject<number>;
   onProgressSample: (t: number) => void;
+  onAutoPauseChange: (paused: boolean) => void;
+  onAutoComplete: () => void;
 }) {
   const { camera } = useThree();
 
@@ -45,39 +75,123 @@ function GuidedRailCamera({
 
   const posVec = useMemo(() => new THREE.Vector3(), []);
   const tanVec = useMemo(() => new THREE.Vector3(), []);
+  const forwardVec = useMemo(() => new THREE.Vector3(), []);
+  const rightVec = useMemo(() => new THREE.Vector3(), []);
+  const upVec = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const moveVec = useMemo(() => new THREE.Vector3(), []);
   const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
   const lastReportRef = useRef(0);
   const smoothYawRef = useRef(0);
   const smoothPitchRef = useRef(0);
+  const wasAutoPausedRef = useRef(false);
 
-  // Set initial camera placement cleanly on mount
+  // Sync camera position smoothly when entering rail/fps
   useEffect(() => {
-    const t = progressRef.current;
-    curve.getPointAt(t, posVec);
-    curve.getTangentAt(t, tanVec);
-    camera.position.copy(posVec);
-    const baseYaw = Math.atan2(-tanVec.x, -tanVec.z);
-    euler.set(0, baseYaw, 0, 'YXZ');
-    camera.quaternion.setFromEuler(euler);
-  }, [camera, curve, euler, posVec, progressRef, tanVec]);
+    if (mode === 'rail') {
+      const t = progressRef.current;
+      curve.getPointAt(t, posVec);
+      curve.getTangentAt(t, tanVec);
+      camera.position.copy(posVec);
+      const baseYaw = Math.atan2(-tanVec.x, -tanVec.z);
+      euler.set(0, baseYaw, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+    } else {
+      camera.position.copy(fpsPosRef.current);
+      euler.set(fpsPitchRef.current, fpsYawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+    }
+  }, [camera, curve, euler, fpsPitchRef, fpsPosRef, fpsYawRef, mode, posVec, progressRef, tanVec]);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
 
-    if (isWalkingRef.current) {
+    if (mode === 'fps') {
+      // True Call-of-Duty-style WASD + Arrow keys + Pointer Lock mouse look
+      euler.set(fpsPitchRef.current, fpsYawRef.current, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+
+      forwardVec.set(0, 0, -1).applyEuler(new THREE.Euler(0, fpsYawRef.current, 0, 'YXZ')).normalize();
+      rightVec.crossVectors(forwardVec, upVec).normalize();
+
+      moveVec.set(0, 0, 0);
+      const keys = fpsKeysRef.current;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) moveVec.add(forwardVec);
+      if (keys.has('KeyS') || keys.has('ArrowDown')) moveVec.sub(forwardVec);
+      if (keys.has('KeyD') || keys.has('ArrowRight')) moveVec.add(rightVec);
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveVec.sub(rightVec);
+
+      if (moveVec.lengthSq() > 0) {
+        moveVec.normalize().multiplyScalar(FPS_SPEED_MPS * dt);
+        fpsPosRef.current.add(moveVec);
+        // Clamp cleanly inside 24.0m × 16.2m museum walls
+        fpsPosRef.current.x = THREE.MathUtils.clamp(
+          fpsPosRef.current.x,
+          0.55,
+          MUSEUM_DIMENSIONS.widthMeters - 0.55
+        );
+        fpsPosRef.current.z = THREE.MathUtils.clamp(
+          fpsPosRef.current.z,
+          0.55,
+          MUSEUM_DIMENSIONS.depthMeters - 0.55
+        );
+        fpsPosRef.current.y = 1.62 + Math.sin(clock.getElapsedTime() * 8.0) * 0.014;
+      } else {
+        fpsPosRef.current.y = THREE.MathUtils.lerp(fpsPosRef.current.y, 1.62, 0.15);
+      }
+
+      camera.position.copy(fpsPosRef.current);
+      return;
+    }
+
+    // GUIDED RAIL & AUTO-PLAY TOUR MODE
+    let isCurrentlyPausedAtZone = false;
+
+    if (isAutoPlayingRef.current) {
+      if (autoPauseTimerRef.current > 0) {
+        autoPauseTimerRef.current = Math.max(0, autoPauseTimerRef.current - dt);
+        isCurrentlyPausedAtZone = true;
+      } else {
+        // Check if we just arrived at an unvisited zone center
+        const tNow = progressRef.current;
+        for (const zc of ZONE_CENTERS_T) {
+          if (!pausedZonesRef.current.has(zc.id) && Math.abs(tNow - zc.t) < 0.012) {
+            pausedZonesRef.current.add(zc.id);
+            autoPauseTimerRef.current = ZONE_PAUSE_SECONDS;
+            isCurrentlyPausedAtZone = true;
+            break;
+          }
+        }
+
+        if (!isCurrentlyPausedAtZone) {
+          const speedT = (WALK_SPEED_MPS * 1.15) / curveLength;
+          progressRef.current = Math.min(1, progressRef.current + speedT * dt);
+          if (progressRef.current >= 0.998) {
+            onAutoComplete();
+          }
+        }
+      }
+    } else if (isWalkingRef.current) {
       const speedT = (WALK_SPEED_MPS * slowFactorRef.current) / curveLength;
       progressRef.current = Math.min(1, progressRef.current + speedT * dt);
+    }
+
+    if (isCurrentlyPausedAtZone !== wasAutoPausedRef.current) {
+      wasAutoPausedRef.current = isCurrentlyPausedAtZone;
+      onAutoPauseChange(isCurrentlyPausedAtZone);
     }
 
     const t = Math.min(1, Math.max(0, progressRef.current));
     curve.getPointAt(t, posVec);
     curve.getTangentAt(t, tanVec);
 
-    // Subtle organic breathing height only while walking
-    const headBob = isWalkingRef.current ? Math.sin(clock.getElapsedTime() * 5.2) * 0.012 : 0;
+    const moving =
+      (isWalkingRef.current || (isAutoPlayingRef.current && !isCurrentlyPausedAtZone));
+    const headBob = moving ? Math.sin(clock.getElapsedTime() * 5.2) * 0.012 : 0;
     camera.position.set(posVec.x, posVec.y + headBob, posVec.z);
 
-    // Damped mouse/touch look-around without leaving the rail
+    // Keep FPS position synchronized in case user switches to FPS Roam
+    fpsPosRef.current.set(posVec.x, 1.62, posVec.z);
+
     smoothYawRef.current = THREE.MathUtils.lerp(smoothYawRef.current, yawOffsetRef.current, 0.14);
     smoothPitchRef.current = THREE.MathUtils.lerp(
       smoothPitchRef.current,
@@ -86,10 +200,10 @@ function GuidedRailCamera({
     );
 
     const baseYaw = Math.atan2(-tanVec.x, -tanVec.z);
+    fpsYawRef.current = baseYaw + smoothYawRef.current;
     euler.set(smoothPitchRef.current, baseYaw + smoothYawRef.current, 0, 'YXZ');
     camera.quaternion.setFromEuler(euler);
 
-    // Throttled React state sync (~15 Hz) for HUD & 3D minimap marker
     if (Math.abs(t - lastReportRef.current) > 0.0018) {
       lastReportRef.current = t;
       onProgressSample(t);
@@ -144,6 +258,7 @@ const LANGS: { code: MuseumLanguage; label: string }[] = [
   { code: 'EN', label: 'EN' },
   { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
   { code: 'HI', label: 'हिं' },
+  { code: 'JA', label: '日本語' },
 ];
 
 export function WalkthroughPage() {
@@ -155,30 +270,73 @@ export function WalkthroughPage() {
   const setWalkthroughProgress = useMuseumStore((s) => s.setWalkthroughProgress);
 
   const waypoints = useMemo(() => getRailWaypoints(), []);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
 
   const isWalkingRef = useRef(false);
+  const isAutoPlayingRef = useRef(false);
+  const pausedZonesRef = useRef<Set<number>>(new Set());
+  const autoPauseTimerRef = useRef(0);
   const progressRef = useRef(walkthroughProgress);
   const yawOffsetRef = useRef(0);
   const pitchOffsetRef = useRef(0);
+  const fpsYawRef = useRef(0);
+  const fpsPitchRef = useRef(0);
+  const fpsPosRef = useRef(new THREE.Vector3(15.0, 1.62, 15.2));
+  const fpsKeysRef = useRef<Set<string>>(new Set());
   const slowFactorRef = useRef(1);
   const draggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
 
+  const [mode, setMode] = useState<'rail' | 'fps'>('rail');
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
   const [isWalkingUI, setIsWalkingUI] = useState(false);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const [isPausedAtZone, setIsPausedAtZone] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(true); // OHS safety briefing shown first!
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const [nearbyWaypoint, setNearbyWaypoint] = useState<WaypointWithZone | null>(null);
   const [filmModal, setFilmModal] = useState<WaypointWithZone | null>(null);
   const [inspectModal, setInspectModal] = useState<WaypointWithZone | null>(null);
 
-  // Sync external teleport (e.g. clicking Z1–Z7 on the 3D minimap) into camera rail ref
+  // Sync external teleport from 3D map into camera rail ref
   useEffect(() => {
     if (Math.abs(walkthroughProgress - progressRef.current) > 0.025) {
       progressRef.current = walkthroughProgress;
       yawOffsetRef.current = 0;
       pitchOffsetRef.current = 0;
+      autoPauseTimerRef.current = 0;
+      setIsPausedAtZone(false);
       setDismissedId(null);
     }
   }, [walkthroughProgress]);
+
+  // Listen to Pointer Lock state changes for Call-of-Duty FPS mouse look
+  useEffect(() => {
+    const onPointerLockChange = () => {
+      const locked = document.pointerLockElement === viewportRef.current;
+      setIsPointerLocked(locked);
+      if (locked) {
+        setMode('fps');
+        isAutoPlayingRef.current = false;
+        setIsAutoPlaying(false);
+      }
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      if (document.pointerLockElement !== viewportRef.current) return;
+      fpsYawRef.current -= e.movementX * 0.0024;
+      fpsPitchRef.current = THREE.MathUtils.clamp(
+        fpsPitchRef.current - e.movementY * 0.0022,
+        -0.85,
+        1.25
+      );
+    };
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    document.addEventListener('mousemove', onMouseMove);
+    return () => {
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      document.removeEventListener('mousemove', onMouseMove);
+    };
+  }, []);
 
   const handleProgressSample = useCallback(
     (t: number) => {
@@ -186,7 +344,6 @@ export function WalkthroughPage() {
       const zone = getZoneAtProgress(t);
       setActiveZone(zone.id);
 
-      // Find nearest waypoint for auto-slow & proximity card
       let closest: WaypointWithZone | null = null;
       let minDist = Infinity;
       for (const wp of waypoints) {
@@ -198,7 +355,7 @@ export function WalkthroughPage() {
       }
 
       if (closest && minDist <= WAYPOINT_SLOW_RADIUS && dismissedId !== closest.id) {
-        slowFactorRef.current = 0.24; // smooth auto-slow near artifact
+        slowFactorRef.current = 0.24;
       } else {
         slowFactorRef.current = 1.0;
       }
@@ -215,24 +372,27 @@ export function WalkthroughPage() {
     [dismissedId, setActiveZone, setWalkthroughProgress, waypoints]
   );
 
-  // Hold Spacebar to glide forward; R resets look direction; Escape closes overlays
+  // Keyboard controls (WASD/Arrows for FPS, Spacebar to glide rail, R reset gaze)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
+      fpsKeysRef.current.add(e.code);
+      if (e.code === 'Space' && mode === 'rail' && !safetyOpen && !filmModal && !inspectModal) {
         e.preventDefault();
-        if (!filmModal && !inspectModal) {
-          isWalkingRef.current = true;
-          setIsWalkingUI(true);
-        }
+        isWalkingRef.current = true;
+        setIsWalkingUI(true);
       } else if (e.key === 'r' || e.key === 'R') {
         yawOffsetRef.current = 0;
         pitchOffsetRef.current = 0;
       } else if (e.key === 'Escape') {
         setFilmModal(null);
         setInspectModal(null);
+        if (mode === 'fps' && !document.pointerLockElement) {
+          setMode('rail');
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      fpsKeysRef.current.delete(e.code);
       if (e.code === 'Space') {
         isWalkingRef.current = false;
         setIsWalkingUI(false);
@@ -244,31 +404,70 @@ export function WalkthroughPage() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [filmModal, inspectModal]);
+  }, [filmModal, inspectModal, mode, safetyOpen]);
 
-  // Mouse drag / touch pan to look left, right, and UP at ceiling-hung exhibits
+  // Fallback drag-look (for rail mode & touchscreens)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isPointerLocked) return;
     draggingRef.current = true;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
   };
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
+    if (isPointerLocked || !draggingRef.current) return;
     const dx = e.clientX - lastPointerRef.current.x;
     const dy = e.clientY - lastPointerRef.current.y;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
-    yawOffsetRef.current -= dx * 0.0045;
-    // Generous upward pitch (+1.28 rad ≈ +73°) so visitors can inspect ceiling-hung artifacts
-    pitchOffsetRef.current = Math.max(
-      -0.78,
-      Math.min(1.28, pitchOffsetRef.current - dy * 0.0042)
-    );
+    if (mode === 'fps') {
+      fpsYawRef.current -= dx * 0.0045;
+      fpsPitchRef.current = THREE.MathUtils.clamp(
+        fpsPitchRef.current - dy * 0.0042,
+        -0.85,
+        1.25
+      );
+    } else {
+      yawOffsetRef.current -= dx * 0.0045;
+      pitchOffsetRef.current = Math.max(
+        -0.78,
+        Math.min(1.28, pitchOffsetRef.current - dy * 0.0042)
+      );
+    }
   };
   const handlePointerUp = () => {
     draggingRef.current = false;
   };
 
+  const togglePlayTour = () => {
+    if (mode === 'fps') {
+      setMode('rail');
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+    const next = !isAutoPlaying;
+    if (next && progressRef.current >= 0.99) {
+      progressRef.current = 0;
+      setWalkthroughProgress(0);
+      pausedZonesRef.current.clear();
+    }
+    isAutoPlayingRef.current = next;
+    setIsAutoPlaying(next);
+  };
+
+  const toggleFpsMode = () => {
+    if (mode === 'fps') {
+      if (document.pointerLockElement) document.exitPointerLock();
+      setMode('rail');
+      return;
+    }
+    isAutoPlayingRef.current = false;
+    setIsAutoPlaying(false);
+    setMode('fps');
+    viewportRef.current?.requestPointerLock?.();
+  };
+
   const startWalking = () => {
+    if (mode === 'fps') return;
+    isAutoPlayingRef.current = false;
+    setIsAutoPlaying(false);
     isWalkingRef.current = true;
     setIsWalkingUI(true);
   };
@@ -278,9 +477,7 @@ export function WalkthroughPage() {
   };
 
   const handleContinueWalking = () => {
-    if (nearbyWaypoint) {
-      setDismissedId(nearbyWaypoint.id);
-    }
+    if (nearbyWaypoint) setDismissedId(nearbyWaypoint.id);
     setNearbyWaypoint(null);
     slowFactorRef.current = 1.0;
   };
@@ -289,9 +486,12 @@ export function WalkthroughPage() {
 
   return (
     <div className="fixed inset-0 bg-[#171614] text-[#EDEAE1] overflow-hidden select-none">
-      {/* 3D Guided-Rail Walkthrough Viewport */}
+      {/* 3D Viewport */}
       <div
-        className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
+        ref={viewportRef}
+        className={`w-full h-full touch-none ${
+          isPointerLocked ? 'cursor-none' : 'cursor-grab active:cursor-grabbing'
+        }`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -301,20 +501,43 @@ export function WalkthroughPage() {
           <color attach="background" args={['#1c1a17']} />
           <fog attach="fog" args={['#1c1a17', 16, 36]} />
           <MuseumInterior3D />
-          <GuidedRailCamera
+          <WalkthroughCameraRig
+            mode={mode}
             isWalkingRef={isWalkingRef}
+            isAutoPlayingRef={isAutoPlayingRef}
+            pausedZonesRef={pausedZonesRef}
+            autoPauseTimerRef={autoPauseTimerRef}
             yawOffsetRef={yawOffsetRef}
             pitchOffsetRef={pitchOffsetRef}
+            fpsYawRef={fpsYawRef}
+            fpsPitchRef={fpsPitchRef}
+            fpsPosRef={fpsPosRef}
+            fpsKeysRef={fpsKeysRef}
             slowFactorRef={slowFactorRef}
             progressRef={progressRef}
             onProgressSample={handleProgressSample}
+            onAutoPauseChange={setIsPausedAtZone}
+            onAutoComplete={() => {
+              isAutoPlayingRef.current = false;
+              setIsAutoPlaying(false);
+            }}
           />
         </Canvas>
       </div>
 
+      {/* Subtle Center Crosshair when in Call-of-Duty FPS Mouse-Look mode */}
+      {mode === 'fps' && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none flex items-center justify-center z-20"
+        >
+          <div className="w-2.5 h-2.5 border border-[#EDEAE1]/80 bg-transparent" />
+        </div>
+      )}
+
       {/* Minimal Floating Top Bar */}
-      <header className="fixed top-0 left-0 right-0 z-30 px-5 md:px-8 pt-5 flex flex-wrap items-center justify-between gap-4 pointer-events-none">
-        <div className="flex items-center gap-4 pointer-events-auto">
+      <header className="fixed top-0 left-0 right-0 z-30 px-4 md:px-7 pt-4 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+        <div className="flex items-center gap-3 pointer-events-auto">
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 font-archival text-[11px] uppercase tracking-[0.14em] bg-[#EDEAE1] text-[#0A0A09] px-3 py-1.5 border border-[#0A0A09] hover:bg-[#0A0A09] hover:text-[#EDEAE1] transition-colors"
@@ -327,13 +550,25 @@ export function WalkthroughPage() {
           </span>
         </div>
 
-        <div className="flex items-center gap-3 pointer-events-auto">
+        <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
           <div className="bg-[#EDEAE1]/95 text-[#0A0A09] border border-[#0A0A09] px-3 py-1.5 font-archival text-[11px] uppercase tracking-[0.12em]">
             <span className="font-bold">{currentZone.code}</span> · {currentZone.name[language]}
-            <span className="ml-2 opacity-60">{Math.round(walkthroughProgress * 100)}%</span>
+            {isPausedAtZone && <span className="ml-2 text-[#15803d]">· PAUSED</span>}
+            {!isPausedAtZone && (
+              <span className="ml-2 opacity-60">{Math.round(walkthroughProgress * 100)}%</span>
+            )}
           </div>
 
-          <div className="hidden sm:flex border border-[#0A0A09] bg-[#EDEAE1]/95 text-[#0A0A09]">
+          <button
+            type="button"
+            onClick={() => setSafetyOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#14532d] text-[#ffffff] border border-[#14532d] font-archival text-[10px] uppercase tracking-[0.12em] hover:bg-[#166534] cursor-pointer"
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Safety</span>
+          </button>
+
+          <div className="hidden md:flex border border-[#0A0A09] bg-[#EDEAE1]/95 text-[#0A0A09]">
             {LANGS.map((l) => (
               <button
                 key={l.code}
@@ -353,8 +588,8 @@ export function WalkthroughPage() {
       </header>
 
       {/* Auto-Slow Floating Proximity Prompt Card */}
-      {nearbyWaypoint && !filmModal && !inspectModal && (
-        <aside className="fixed left-5 md:left-8 bottom-24 z-30 w-[calc(100%-2.5rem)] max-w-md bg-[#EDEAE1]/95 text-[#0A0A09] border border-[#0A0A09] p-5">
+      {nearbyWaypoint && mode === 'rail' && !safetyOpen && !filmModal && !inspectModal && (
+        <aside className="fixed left-4 md:left-7 bottom-24 z-30 w-[calc(100%-2rem)] max-w-md bg-[#EDEAE1]/95 text-[#0A0A09] border border-[#0A0A09] p-5">
           <div className="flex items-center justify-between gap-2 font-archival text-[10px] uppercase tracking-[0.14em] text-[#4A4944] mb-2">
             <span>
               {nearbyWaypoint.zone.code} · {nearbyWaypoint.catalogCode}
@@ -405,41 +640,96 @@ export function WalkthroughPage() {
         </aside>
       )}
 
-      {/* Bottom-Left Walk Control & Look Hint */}
-      <div className="fixed bottom-5 left-5 md:left-8 z-30 flex flex-col gap-2">
-        <button
-          type="button"
-          onPointerDown={startWalking}
-          onPointerUp={stopWalking}
-          onPointerLeave={stopWalking}
-          onPointerCancel={stopWalking}
-          className={`px-5 py-3 border border-[#0A0A09] font-archival text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer ${
-            isWalkingUI
-              ? 'bg-[#0A0A09] text-[#EDEAE1]'
-              : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
-          }`}
-        >
-          {isWalkingUI ? 'WALKING FORWARD...' : '[ HOLD TO WALK FORWARD → ]'}
-        </button>
-        <div className="font-archival text-[10px] uppercase tracking-[0.14em] text-[#EDEAE1]/80 drop-shadow">
-          Hold Spacebar · Drag to look around &amp; up · R to reset gaze
+      {/* Bottom-Left Dual Controls: PLAY TOUR + FPS ROAM + HOLD TO WALK */}
+      <div className="fixed bottom-5 left-4 md:left-7 z-30 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={togglePlayTour}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 border border-[#0A0A09] font-archival text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+              isAutoPlaying
+                ? 'bg-[#0A0A09] text-[#EDEAE1]'
+                : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
+            }`}
+          >
+            {isAutoPlaying ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>{isPausedAtZone ? 'PAUSED AT ZONE' : 'PAUSE TOUR'}</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>PLAY TOUR</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFpsMode}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 border border-[#0A0A09] font-archival text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+              mode === 'fps'
+                ? 'bg-[#0A0A09] text-[#EDEAE1]'
+                : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
+            }`}
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span>{mode === 'fps' ? 'EXIT FPS' : 'FPS ROAM'}</span>
+          </button>
+
+          {mode === 'rail' && (
+            <button
+              type="button"
+              onPointerDown={startWalking}
+              onPointerUp={stopWalking}
+              onPointerLeave={stopWalking}
+              onPointerCancel={stopWalking}
+              className={`px-4 py-2.5 border border-[#0A0A09] font-archival text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                isWalkingUI
+                  ? 'bg-[#0A0A09] text-[#EDEAE1]'
+                  : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
+              }`}
+            >
+              {isWalkingUI ? 'WALKING...' : '[ HOLD → ]'}
+            </button>
+          )}
+        </div>
+
+        <div className="font-archival text-[10px] uppercase tracking-[0.13em] text-[#EDEAE1]/85 drop-shadow">
+          {mode === 'fps'
+            ? 'FPS Mode: Move mouse to aim · WASD / Arrows to walk · ESC to unlock'
+            : 'Click PLAY TOUR for auto-guided pauses · Hold Spacebar · Drag to look up/around'}
         </div>
       </div>
 
-      {/* Bottom-Right Reusable 3D Isometric Mini-Map (Click any zone to teleport) */}
-      <div className="fixed bottom-5 right-5 z-30 w-[230px] h-[168px] sm:w-[270px] sm:h-[192px]">
+      {/* Bottom-Right SketchUp-Style 3D Orbitable Mini-Map */}
+      <div className="fixed bottom-5 right-5 z-30 w-[250px] h-[182px] sm:w-[300px] sm:h-[214px]">
         <IsometricFloorPlan3D
           variant="minimap"
+          onOpenSafety={() => setSafetyOpen(true)}
           onTeleportZone={(zone) => {
+            if (mode === 'fps') {
+              if (document.pointerLockElement) document.exitPointerLock();
+              setMode('rail');
+            }
             progressRef.current = zone.teleportT;
             yawOffsetRef.current = 0;
             pitchOffsetRef.current = 0;
+            autoPauseTimerRef.current = 0;
+            setIsPausedAtZone(false);
             setDismissedId(null);
             setNearbyWaypoint(null);
           }}
         />
         <span className="sr-only">Active Zone: {activeZone}</span>
       </div>
+
+      {/* OHS / Health & Safety Briefing Modal (shown first, 15s concise + audio slot) */}
+      <SafetyBriefingModal
+        open={safetyOpen}
+        onClose={() => setSafetyOpen(false)}
+      />
 
       {/* Short Film Overlay Modal */}
       {filmModal && (

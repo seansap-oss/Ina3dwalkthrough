@@ -8,8 +8,8 @@ interface BookSpread {
   folioLeft: string;
   folioRight: string;
   dateStamp: string;
-  title: { EN: string; MEI: string; HI: string };
-  leftBody: { EN: string; MEI: string; HI: string };
+  title: { EN: string; MEI: string; HI: string; JA: string };
+  leftBody: { EN: string; MEI: string; HI: string; JA: string };
   dispatchQuote: string;
   rightKind: 'tactical-map' | 'dispatch-ledger' | 'video-slot';
   filmTitle?: string;
@@ -27,11 +27,13 @@ const BOOK_SPREADS: BookSpread[] = [
       EN: 'Operation U-Go: Advance to Moirang',
       MEI: 'ꯑꯣꯄꯔꯦꯁꯟ ꯌꯨ-ꯒꯣ: ꯃꯣꯏꯔꯥꯡ ꯈꯣꯡꯆꯠ',
       HI: 'ऑपरेशन यू-गो: मोइरांग की ओर अभियान',
+      JA: 'ウ号作戦：モイランへの進軍',
     },
     leftBody: {
       EN: 'Moving from Rangoon through the Chin Hills along the Tiddim corridor, the Bahadur Group of the Indian National Army crossed into Manipur and reached the plains of Moirang beside Loktak Lake.',
       MEI: 'ꯔꯦꯡꯒꯨꯟꯗꯒꯤ ꯇꯤꯗꯤꯝ ꯂꯝꯕꯤ ꯐꯥꯎꯗꯨꯅ ꯑꯥꯏ ꯑꯦꯟ ꯑꯦ ꯒꯤ ꯕꯍꯥꯗꯨꯔ ꯒ꯭ꯔꯨꯞꯅ ꯃꯅꯤꯄꯨꯔꯒꯤ ꯃꯣꯏꯔꯥꯡ ꯇꯝꯄꯥꯛꯇꯥ ꯌꯧꯔꯛꯈꯤ꯫',
       HI: 'रंगून से चिन पहाड़ियों और टिड्डिम मार्ग से आगे बढ़ते हुए आज़ाद हिंद फ़ौज के बहादुर ग्रुप ने मणिपुर में प्रवेश किया और लोकटक झील के तट पर स्थित मोइरांग के मैदानों तक पहुँचा।',
+      JA: 'ラングーンからチン丘陵・ティディム街道を越えて進軍したINAバハドゥール隊はマニプリに入り、ロクタク湖畔のモイラン平原に到達した。',
     },
     dispatchQuote:
       '“14 April 1944, 17:00 hrs — Tricolour hoisted over the Moirang Kangla headquarters. Local volunteers securing the perimeter.”',
@@ -46,11 +48,13 @@ const BOOK_SPREADS: BookSpread[] = [
       EN: 'Col. Shaukat Ali Malik’s Field Dispatch',
       MEI: 'ꯀꯔꯅꯦꯜ ꯁꯧꯀꯠ ꯑꯂꯤ ꯃꯂꯤꯛꯀꯤ ꯂꯥꯟꯒꯤ ꯆꯤꯊꯤ',
       HI: 'कर्नल शौकत अली मलिक का युद्ध संदेश',
+      JA: 'シャウカット・アリ・マリク大佐の戦場電報',
     },
     leftBody: {
       EN: 'Mairembam Koireng Singh placed his Moirang residence at the disposal of the INA as the forward command headquarters. Ration depots, field post stamps (MOI-1944-014), and courier channels across Loktak were immediately established.',
       MEI: 'ꯃꯩꯔꯦꯝꯕꯝ ꯀꯣꯏꯔꯦꯡ ꯁꯤꯡꯍꯒꯤ ꯌꯨꯝꯗꯥ ꯑꯥꯏ ꯑꯦꯟ ꯑꯦ ꯒꯤ ꯍꯦꯗꯀ꯭ꯋꯥꯔꯇꯔ ꯂꯤꯡꯈꯠꯇꯨꯅ ꯆꯥꯛ-ꯊꯨꯝ ꯑꯃꯁꯨꯡ ꯆꯤꯊꯤ-ꯄꯥꯎꯒꯤ ꯊꯧꯔꯥꯡ ꯇꯧꯈꯤ꯫',
       HI: 'मैरेम्बम कोइरेंग सिंह ने अपना निवास आईएनए के अग्रिम मुख्यालय के रूप में समर्पित किया। राशन डिपो, अंतरिम डाक टिकट (MOI-1944-014) और लोकटक के पार संदेशवाहक मार्ग तुरंत स्थापित किए गए।',
+      JA: 'コイレン・シンは自宅をINA前方司令部として提供し、糧食倉庫、暫定切手（MOI-1944-014）、ロクタク湖の連絡網が整えられた。',
     },
     dispatchQuote:
       '“Provisional Government authority established in Moirang sector. Civilian cooperation exemplary.” — Ref. MOI-1944-041',
@@ -65,11 +69,13 @@ const BOOK_SPREADS: BookSpread[] = [
       EN: 'Voices from the First Free Soil',
       MEI: 'ꯑꯍꯥꯟꯕ ꯅꯤꯡꯇꯝꯕ ꯂꯩꯄꯥꯛꯀꯤ ꯋꯥꯔꯤ',
       HI: 'प्रथम मुक्त भूमि के स्वर',
+      JA: '最初の自由の地からの声',
     },
     leftBody: {
       EN: 'Oral testimonies preserved from Moirang families and the 17 Manipuri INA freedom fighters — including M. Randhoni Devi and O. Keina Devi of the Rani of Jhansi Regiment — anchor this final chapter of the lobby projection folio.',
       MEI: 'ꯃꯣꯏꯔꯥꯡꯒꯤ ꯏꯃꯨꯡꯁꯤꯡ ꯑꯃꯁꯨꯡ ꯃꯅꯤꯄꯨꯔꯒꯤ ꯂꯥꯟꯃꯤ ꯱꯷ ꯒꯤ ꯋꯥꯔꯤꯁꯤꯡ ꯂꯥꯏꯔꯤꯛ ꯑꯁꯤꯗꯥ ꯉꯥꯛꯇꯨꯅ ꯊꯝꯂꯤ꯫',
       HI: 'मोइरांग के परिवारों और 17 मणिपुरी आईएनए सेनानियों — जिनमें रानी झाँसी रेजिमेंट की एम. रंधोनी देवी और ओ. केइना देवी शामिल हैं — के संस्मरण इस अध्याय में संरक्षित हैं।',
+      JA: 'モイランの家族や17名のマニプリ出身INA闘士（ランドニ・デヴィ、ケイナ・デヴィを含む）の証言が本章に収められている。',
     },
     dispatchQuote:
       '“We hid the badges and the stamps beneath the hearth until the morning of freedom.”',

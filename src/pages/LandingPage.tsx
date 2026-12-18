@@ -9,12 +9,14 @@ import {
 } from '../data/relicsCollection';
 import { ArchivalDossierModal } from '../components/ArchivalDossierModal';
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
+import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
 import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
 
 const LANGUAGE_LABELS: { code: MuseumLanguage; label: string }[] = [
   { code: 'EN', label: 'EN' },
   { code: 'MEI', label: 'ꯃꯩꯇꯩꯂꯣꯟ' },
   { code: 'HI', label: 'हिं' },
+  { code: 'JA', label: '日本語' },
 ];
 
 export function LandingPage() {
@@ -25,6 +27,7 @@ export function LandingPage() {
   const setProjectionMode = useMuseumStore((s) => s.setProjectionMode);
 
   const [selectedRelic, setSelectedRelic] = useState<CollectionRelic | null>(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
 
   // Allow ESC key to exit full-screen Projection Mode
   useEffect(() => {
@@ -252,9 +255,12 @@ export function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#0A0A09]">
-            {/* Live 3D Isometric Floor Plan (Orthographic Three.js) */}
+            {/* Live 3D Isometric Floor Plan (SketchUp / AutoCAD Orbitable Three.js Model) */}
             <div className="lg:col-span-8 bg-[#E3DFD4] border-b lg:border-b-0 lg:border-r border-[#0A0A09] h-[440px] md:h-[500px] relative">
-              <IsometricFloorPlan3D variant="embedded" />
+              <IsometricFloorPlan3D
+                variant="embedded"
+                onOpenSafety={() => setSafetyOpen(true)}
+              />
             </div>
 
             {/* Active Zone Detail Panel */}
@@ -582,7 +588,7 @@ export function LandingPage() {
 
           <div className="pt-4 flex flex-wrap items-center justify-between gap-4 font-archival text-[10px] uppercase tracking-[0.16em] text-[#EDEAE1]/50">
             <span>Archival Digital Twin · Stage 2 Editorial Landing</span>
-            <span>EN / ꯃꯩꯇꯩꯂꯣꯟ / हिं</span>
+            <span>EN / ꯃꯩꯇꯩꯂꯣꯟ / हिं / 日本語</span>
           </div>
         </div>
       </footer>
@@ -591,6 +597,13 @@ export function LandingPage() {
       <ArchivalDossierModal
         relic={selectedRelic}
         onClose={() => setSelectedRelic(null)}
+      />
+
+      {/* OHS / Health & Safety Briefing Modal */}
+      <SafetyBriefingModal
+        open={safetyOpen}
+        onClose={() => setSafetyOpen(false)}
+        showHomeLink={false}
       />
     </div>
   );

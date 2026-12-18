@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 export type ZoneId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
-export type MuseumLanguage = 'EN' | 'MEI' | 'HI';
+export type MuseumLanguage = 'EN' | 'MEI' | 'HI' | 'JA';
 
 export interface MuseumState {
   activeZone: ZoneId;
