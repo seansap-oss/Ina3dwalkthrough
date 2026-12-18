@@ -1,12 +1,9 @@
+import { fileTag, videoFile } from '../store/exhibitMedia';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Download, RotateCcw, Save, Upload } from 'lucide-react';
 import { INTERACTIVE_ARTIFACTS, ZONE_COLORS } from '../data/interactiveArtifacts';
-import {
-  LANGUAGE_ORDER,
-  useMuseumStore,
-  type ArtifactOverride,
-} from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore, type ArtifactOverride } from '../store/useMuseumStore';
 
 export function AdminPage() {
   const overrides = useMuseumStore((s) => s.artifactOverrides);
@@ -27,9 +24,18 @@ export function AdminPage() {
   };
 
   const handleExport = () => {
-    const blob = new Blob([JSON.stringify(overrides, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          overrides,
+          (k, v) => (k === 'videoUrl' && typeof v === 'string' && v.startsWith(fileTag) ? null : v),
+          2,
+        ),
+      ],
+      {
+        type: 'application/json',
+      },
+    );
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -89,7 +95,12 @@ export function AdminPage() {
           <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#0A0A09] font-archival text-[10px] uppercase tracking-[0.12em] hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer">
             <Upload className="w-3.5 h-3.5" />
             <span>Import JSON</span>
-            <input type="file" accept="application/json" className="hidden" onChange={handleImport} />
+            <input
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={handleImport}
+            />
           </label>
 
           <button
@@ -121,9 +132,7 @@ export function AdminPage() {
                 type="button"
                 onClick={() => setSelectedId(item.id)}
                 className={`w-full text-left px-5 py-3.5 border-b border-[#0A0A09]/30 flex items-start justify-between gap-3 cursor-pointer transition-colors ${
-                  isSelected
-                    ? 'bg-[#0A0A09] text-[#EDEAE1]'
-                    : 'hover:bg-[#E3DFD4]'
+                  isSelected ? 'bg-[#0A0A09] text-[#EDEAE1]' : 'hover:bg-[#E3DFD4]'
                 }`}
               >
                 <div className="min-w-0">
@@ -170,18 +179,70 @@ export function AdminPage() {
           </div>
 
           <div className="p-4 border border-[#0A0A09] bg-[#E3DFD4] font-ui text-xs leading-relaxed text-[#2a2926]">
-            <strong>Instant Local Preview Mode:</strong> Changes save automatically to this
-            browser&apos;s storage so you can preview Gemini/Veo videos, audio URLs, and
-            translations immediately in <code>/walkthrough</code>. Use{' '}
-            <strong>Export JSON</strong> to back up or plug into a cloud backend (Supabase /
-            Vercel Blob) when publishing to all public visitors.
+            Changes to stories and media save in this browser. Use <strong>Export JSON</strong> to
+            back up text and links. Video files stay on this device.
           </div>
 
           {/* Video Slot */}
           <section className="space-y-3">
             <h2 className="font-archival text-xs uppercase tracking-[0.16em]">
-              01 · Gemini / Veo Video Slot
+              01 · Exhibit video
             </h2>
+            <div className="flex flex-wrap gap-3 items-center text-sm">
+              <label className="border px-3 py-2 cursor-pointer">
+                Upload video
+                <input
+                  type="file"
+                  className="block mt-1 max-w-full"
+                  accept="video/mp4,video/webm"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      await videoFile(artifact.id, file);
+                      setArtifactOverride(artifact.id, { videoUrl: fileTag + file.name });
+                      flash('Saved on this device');
+                    } catch {
+                      flash('Cannot save this file. Check device storage.');
+                    }
+                  }}
+                />
+              </label>
+              <span>
+                {ov.videoUrl?.startsWith(fileTag)
+                  ? ov.videoUrl.slice(fileTag.length)
+                  : !ov.videoUrl
+                    ? 'Sample · Moirang 1944'
+                    : ''}
+              </span>
+              {ov.videoUrl && (
+                <button
+                  className="underline"
+                  onClick={async () => {
+                    if (ov.videoUrl?.startsWith(fileTag)) {
+                      try {
+                        await videoFile(artifact.id, null);
+                      } catch {
+                        flash('Could not clear the local video.');
+                        return;
+                      }
+                    }
+                    setArtifactOverride(artifact.id, { videoUrl: null });
+                    flash('Sample restored');
+                  }}
+                >
+                  Use sample
+                </button>
+              )}
+              <Link className="underline" to={'/walkthrough?zone=' + artifact.zoneId}>
+                Preview Z{artifact.zoneId} →
+              </Link>
+            </div>
+            <p className="text-xs">
+              A direct link replaces the uploaded video. For 3D playback, use an MP4 or WebM link
+              that allows cross-origin playback. YouTube page links cannot be projected.
+            </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label className="block">
                 <span className="font-archival text-[10px] uppercase tracking-[0.12em] text-[#4A4944] block mb-1">
@@ -190,8 +251,13 @@ export function AdminPage() {
                 <input
                   type="text"
                   placeholder="/videos/moirang-1944.mp4 or https://..."
-                  value={ov.videoUrl ?? ''}
+                  value={ov.videoUrl?.startsWith(fileTag) ? '' : (ov.videoUrl ?? '')}
                   onChange={(e) => {
+                    if (ov.videoUrl?.startsWith(fileTag)) {
+                      void videoFile(artifact.id, null).catch(() =>
+                        flash('The previous file is still stored locally.'),
+                      );
+                    }
                     setArtifactOverride(artifact.id, { videoUrl: e.target.value });
                     flash('Saved video URL');
                   }}
@@ -240,16 +306,17 @@ export function AdminPage() {
 
             <div className="grid grid-cols-1 gap-4">
               {LANGUAGE_ORDER.map((lang) => (
-                <div
-                  key={lang.code}
-                  className="border border-[#0A0A09] p-4 bg-[#EDEAE1] space-y-3"
-                >
+                <div key={lang.code} className="border border-[#0A0A09] p-4 bg-[#EDEAE1] space-y-3">
                   <div className="flex items-center justify-between font-archival text-[11px] uppercase tracking-[0.14em]">
                     <span className="font-bold">
                       {lang.code} · {lang.label}
                     </span>
                     <span className="text-[10px] text-[#4A4944]">
-                      Default audio: /audio/{artifact.id}-{lang.code.toLowerCase()}.mp3
+                      {(lang.code === 'EN' || lang.code === 'HI') &&
+                      !ov.title?.[lang.code]?.trim() &&
+                      !ov.story?.[lang.code]?.trim()
+                        ? 'Device voice or bundled narration'
+                        : 'Device voice or recording URL'}
                     </span>
                   </div>
 

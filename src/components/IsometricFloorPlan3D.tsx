@@ -5,12 +5,14 @@ import { RotateCcw, ShieldAlert } from 'lucide-react';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import {
-  GUIDED_RAIL_POINTS,
   MUSEUM_DIMENSIONS,
   MUSEUM_ZONES,
   RETURN_PATH_POINTS,
   type ZoneManifest,
 } from '../data/museumManifest';
+import { curvedTrim, projectors, screenPoint } from '../three/panorama';
+import { distanceFor, route, routeLength } from '../three/tour';
+import type { Visitor } from '../three/Visitor';
 import { FIRE_EXITS, FIRE_EXTINGUISHERS } from '../data/safetyBriefing';
 import { ZONE_COLORS } from '../data/interactiveArtifacts';
 import { useMuseumStore, type ZoneId } from '../store/useMuseumStore';
@@ -20,10 +22,11 @@ const D = MUSEUM_DIMENSIONS.depthMeters; // 16.2
 const CX = W / 2;
 const CZ = D / 2;
 
-const EMBEDDED_CAM_POS: [number, number, number] = [0.5, 24, 24];
-const MINIMAP_CAM_POS: [number, number, number] = [1, 26, 22];
+const EMBEDDED_CAM_POS: [number, number, number] = [-3, 30, -24];
+const MINIMAP_CAM_POS: [number, number, number] = [-1, 29, -23];
 
 interface IsometricFloorPlan3DProps {
+  visitor?: Visitor;
   variant?: 'embedded' | 'minimap';
   onTeleportZone?: (zone: ZoneManifest) => void;
   onOpenSafety?: () => void;
@@ -84,42 +87,90 @@ function ExitBeacon({
   );
 }
 
+// Screen-space map pins stay legible when the plan is rotated.
+function ZonePin({
+  zone,
+  selected,
+  onSelect,
+}: {
+  zone: ZoneManifest;
+  selected: boolean;
+  onSelect: (z: ZoneManifest) => void;
+}) {
+  const texture = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.arc(64, 64, 56, 0, Math.PI * 2);
+    g.fillStyle = selected ? '#8b221b' : '#25211e';
+    g.fill();
+    g.strokeStyle = '#fff7dc';
+    g.lineWidth = 6;
+    g.stroke();
+    g.fillStyle = '#fff7dc';
+    g.textAlign = 'center';
+    g.font = 'bold 68px Arial';
+    g.fillText(String(zone.id), 64, 88);
+    return new THREE.CanvasTexture(c);
+  }, [zone, selected]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const { x, z } = zone.cameraTarget;
+  return (
+    <sprite
+      position={[x - CX, 2.26, z - CZ]}
+      scale={[0.056, 0.056, 1]}
+      renderOrder={20}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.delta < 5) onSelect(zone);
+      }}
+    >
+      <spriteMaterial
+        map={texture}
+        sizeAttenuation={false}
+        depthTest={false}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
 function ArchitecturalModelScene({
   onSelectZone,
   compact,
   resetSignal,
+  visitor,
 }: {
   onSelectZone: (zone: ZoneManifest) => void;
   compact: boolean;
   resetSignal: number;
+  visitor?: Visitor;
 }) {
   const activeZone = useMuseumStore((s) => s.activeZone);
   const walkthroughProgress = useMuseumStore((s) => s.walkthroughProgress);
   const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
 
   useEffect(() => {
-    if (resetSignal === 0) return;
     const target = compact ? MINIMAP_CAM_POS : EMBEDDED_CAM_POS;
-    camera.position.set(target[0], target[1], target[2]);
+    camera.position.set(...target).multiplyScalar(Math.max(1, (1.32 * size.height) / size.width));
     if (controlsRef.current) {
       controlsRef.current.target.set(0, 0.4, 0);
       controlsRef.current.update();
     }
-  }, [camera, compact, resetSignal]);
+  }, [camera, compact, resetSignal, size.width, size.height]);
 
-  // Exact main circulation curve & directional white arrows (Entrance D → Z1 → Z2 → Z4 → Z5 → Z6 → Z7 → EXIT)
+  // Exact main circulation curve & directional white arrows (Entrance D → Z1 → Z2 → Z3 → Z4 → Z5 → Z6 → Z7 → EXIT)
   const { mainCurve, mainTubeGeo, mainArrows } = useMemo(() => {
-    const pts = GUIDED_RAIL_POINTS.map(
-      ([x, , z]) => new THREE.Vector3(x - CX, 0.22, z - CZ)
-    );
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.35);
+    const curve = route.clone();
+    curve.points.forEach((p) => p.set(p.x - CX, 0.28, p.z - CZ));
     const tube = new THREE.TubeGeometry(curve, 128, 0.085, 8, false);
     const up = new THREE.Vector3(0, 1, 0);
     const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
 
-    [0.06, 0.16, 0.26, 0.37, 0.48, 0.59, 0.70, 0.81, 0.91, 0.97].forEach((u) => {
+    [0.06, 0.16, 0.26, 0.37, 0.48, 0.59, 0.7, 0.81, 0.91, 0.97].forEach((u) => {
       const p = curve.getPointAt(u);
       const t = curve.getTangentAt(u).normalize();
       arrows.push({
@@ -137,7 +188,7 @@ function ArchitecturalModelScene({
       RETURN_PATH_POINTS.map(([x, z]) => new THREE.Vector3(x - CX, 0.18, z - CZ)),
       false,
       'catmullrom',
-      0.28
+      0.28,
     );
     const tube = new THREE.TubeGeometry(curve, 64, 0.048, 6, false);
     const up = new THREE.Vector3(0, 1, 0);
@@ -153,39 +204,9 @@ function ArchitecturalModelScene({
     return { returnTubeGeo: tube, returnArrows: arrows };
   }, []);
 
-  // Exact NW-facing convex curved Z3 "1944" wall geometry matching REV A drawing
-  const curvedZ3Geo = useMemo(() => {
-    const shape = new THREE.Shape();
-    const outerR = 3.25;
-    const innerR = 2.95;
-    const segs = 40;
-    // Curve wraps North-West side (facing Z4 corridor above and Z5/Z6 to left)
-    const start = Math.PI * 0.62;
-    const end = Math.PI * 1.48;
-
-    for (let i = 0; i <= segs; i++) {
-      const a = start + (i / segs) * (end - start);
-      const x = Math.cos(a) * outerR;
-      const y = Math.sin(a) * outerR;
-      if (i === 0) shape.moveTo(x, y);
-      else shape.lineTo(x, y);
-    }
-    for (let i = segs; i >= 0; i--) {
-      const a = start + (i / segs) * (end - start);
-      shape.lineTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
-    }
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 2.2,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.03,
-      bevelSegments: 2,
-    });
-    geo.rotateX(-Math.PI / 2);
-    return geo;
-  }, []);
+  const curvedZ3Geo = useMemo(() => curvedTrim(4.12, 4.33, 2.2), []);
+  const litArc = useMemo(() => curvedTrim(4.09, 4.34, 0.05), []);
+  const heading = useRef<THREE.Group>(null);
 
   useEffect(() => {
     return () => {
@@ -200,9 +221,7 @@ function ArchitecturalModelScene({
     const rowsX = [2.2, 2.95, 3.7, 4.45, 5.2, 5.95];
     const colsZ = [11.1, 11.75, 12.4, 13.5, 14.15, 14.8];
     const list: [number, number, number][] = [];
-    rowsX.forEach((x, rIdx) =>
-      colsZ.forEach((z) => list.push([x - CX, rIdx * 0.045, z - CZ]))
-    );
+    rowsX.forEach((x, rIdx) => colsZ.forEach((z) => list.push([x - CX, rIdx * 0.045, z - CZ])));
     return list;
   }, []);
 
@@ -215,7 +234,10 @@ function ArchitecturalModelScene({
     const tClock = clock.getElapsedTime();
     if (markerRef.current) {
       const t = Math.min(1, Math.max(0, walkthroughProgress));
-      mainCurve.getPointAt(t, markerPos);
+      if (visitor) {
+        markerPos.set(visitor.position.x - CX, 0, visitor.position.z - CZ);
+        if (heading.current) heading.current.rotation.y = visitor.angle.y;
+      } else mainCurve.getPointAt(distanceFor(t) / routeLength, markerPos);
       markerRef.current.position.set(markerPos.x, 0.34, markerPos.z);
     }
     if (ringRef.current) {
@@ -246,7 +268,12 @@ function ArchitecturalModelScene({
       />
       <directionalLight position={[-18, 12, -14]} intensity={0.45} color="#cad8ec" />
       {/* Cool teal glow inside Z6 Blue Glass Special Display */}
-      <pointLight position={[5.6 - CX, 2.1, 6.8 - CZ]} intensity={14} distance={9} color="#38bdf8" />
+      <pointLight
+        position={[5.6 - CX, 2.1, 6.8 - CZ]}
+        intensity={14}
+        distance={9}
+        color="#38bdf8"
+      />
 
       <OrbitControls
         ref={controlsRef}
@@ -255,7 +282,7 @@ function ArchitecturalModelScene({
         dampingFactor={0.07}
         target={[0, 0.4, 0]}
         minDistance={12}
-        maxDistance={50}
+        maxDistance={180}
         minPolarAngle={0.18}
         maxPolarAngle={Math.PI / 2 - 0.14}
       />
@@ -274,7 +301,14 @@ function ArchitecturalModelScene({
         fadeStrength={1.2}
       />
 
-      <ContactShadows position={[0, -0.55, 0]} opacity={0.42} scale={44} blur={2.4} far={12} />
+      <ContactShadows
+        frames={1}
+        position={[0, -0.55, 0]}
+        opacity={0.42}
+        scale={44}
+        blur={2.4}
+        far={12}
+      />
 
       {/* Main Presentation Plinth (matches exact building footprint + recessed NE courtyard!) */}
       <mesh position={[0, -0.32, 0]} castShadow receiveShadow>
@@ -308,7 +342,11 @@ function ArchitecturalModelScene({
       {/* East Wall (F, z=5.0–16.2) */}
       <SectionWall position={[CX - 0.16, 1.35, -CZ + 10.6]} size={[0.32, 2.7, 11.2]} />
       {/* South Wall split for Main Entrance D (x=16.8) */}
-      <SectionWall position={[-CX + 7.8, 0.65, CZ - 0.16]} size={[15.6, 1.3, 0.3]} color="#e2dcd0" />
+      <SectionWall
+        position={[-CX + 7.8, 0.65, CZ - 0.16]}
+        size={[15.6, 1.3, 0.3]}
+        color="#e2dcd0"
+      />
       <SectionWall position={[CX - 2.9, 0.65, CZ - 0.16]} size={[5.8, 1.3, 0.3]} color="#e2dcd0" />
       {/* West Wall split for EXIT (from AV) at z=15.0 */}
       <SectionWall position={[-CX + 0.16, 1.35, -CZ + 7.1]} size={[0.32, 2.7, 14.2]} />
@@ -329,7 +367,7 @@ function ArchitecturalModelScene({
             receiveShadow
             onClick={(e) => {
               e.stopPropagation();
-              onSelectZone(zone);
+              if (e.delta < 5) onSelectZone(zone);
             }}
             onPointerOver={(e) => {
               e.stopPropagation();
@@ -386,15 +424,47 @@ function ArchitecturalModelScene({
         <meshStandardMaterial color="#2a2220" roughness={0.55} />
       </mesh>
 
-      {/* Z3: Curved NW-facing "1944" Wall + South Seated Diorama Alcove */}
-      <mesh
-        geometry={curvedZ3Geo}
-        position={[13.8 - CX, 0.08, 8.3 - CZ]}
-        castShadow
-        receiveShadow
+      <group
+        position={[-CX, 0.1, -CZ]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (e.delta < 5) onSelectZone(MUSEUM_ZONES[2]);
+        }}
       >
-        <meshStandardMaterial color="#6e7346" roughness={0.78} />
-      </mesh>
+        <mesh geometry={curvedZ3Geo} castShadow receiveShadow>
+          <meshStandardMaterial color="#302f30" />
+        </mesh>
+        <mesh geometry={litArc} position-y={2.2}>
+          <meshBasicMaterial color="#e7b266" />
+        </mesh>
+        {projectors.map(({ side, lens }) => {
+          const a = screenPoint(0, 0.5),
+            b = screenPoint(side, 0.5);
+          const vertices = [lens.x, 2.35, lens.z, a.x, 1.22, a.z, b.x, 1.22, b.z];
+          return (
+            <group key={side}>
+              <mesh position={[lens.x, 2.35, lens.z]}>
+                <boxGeometry args={[0.62, 0.31, 0.58]} />
+                <meshStandardMaterial color="#191e29" />
+              </mesh>
+              <mesh>
+                <bufferGeometry>
+                  <bufferAttribute
+                    attach="attributes-position"
+                    args={[new Float32Array(vertices), 3]}
+                  />
+                </bufferGeometry>
+                <meshBasicMaterial
+                  transparent
+                  opacity={0.7}
+                  color="#fff3cf"
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+            </group>
+          );
+        })}
+      </group>
       {/* South AV Diorama Booth */}
       <mesh position={[11.6 - CX, 0.82, 9.8 - CZ]} castShadow>
         <boxGeometry args={[2.7, 1.5, 2.4]} />
@@ -454,7 +524,11 @@ function ArchitecturalModelScene({
       </group>
 
       {/* Z7: Dark Acoustic Partition, West Screen & 36 Seats */}
-      <SectionWall position={[7.2 - CX, 1.05, 13.4 - CZ]} size={[0.22, 1.95, 5.6]} color="#2b313d" />
+      <SectionWall
+        position={[7.2 - CX, 1.05, 13.4 - CZ]}
+        size={[0.22, 1.95, 5.6]}
+        color="#2b313d"
+      />
       <mesh position={[0.36 - CX, 1.2, 13.0 - CZ]} castShadow>
         <boxGeometry args={[0.16, 2.1, 4.6]} />
         <meshStandardMaterial color="#0b0c0f" roughness={0.72} />
@@ -472,7 +546,7 @@ function ArchitecturalModelScene({
         </group>
       ))}
 
-      {/* EXACT Main One-Way Route (Bold Cream/Green Arrows: Entrance D → Z1 → Z2 → Z4 → Z5 → Z6 → Z7 → EXIT) */}
+      {/* EXACT Main One-Way Route (Bold Cream/Green Arrows: Entrance D → Z1 → Z2 → Z3 → Z4 → Z5 → Z6 → Z7 → EXIT) */}
       <mesh geometry={mainTubeGeo}>
         <meshStandardMaterial color="#22c55e" emissive="#16a34a" emissiveIntensity={1.15} />
       </mesh>
@@ -509,8 +583,19 @@ function ArchitecturalModelScene({
         </mesh>
       ))}
 
+      {MUSEUM_ZONES.map((z) => (
+        <ZonePin key={z.id} zone={z} selected={z.id === activeZone} onSelect={onSelectZone} />
+      ))}
       {/* Live Visitor Position Beacon */}
       <group ref={markerRef} position={[16.8 - CX, 0.34, 15.2 - CZ]}>
+        {visitor && (
+          <group ref={heading}>
+            <mesh position={[0, 1.58, -0.8]} rotation-x={-Math.PI / 2}>
+              <coneGeometry args={[0.46, 1.12, 3]} />
+              <meshBasicMaterial color="#922220" />
+            </mesh>
+          </group>
+        )}
         <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]}>
           <ringGeometry args={[0.42, 0.66, 24]} />
           <meshBasicMaterial color="#8B1A1A" side={THREE.DoubleSide} />
@@ -529,6 +614,7 @@ function ArchitecturalModelScene({
 }
 
 export function IsometricFloorPlan3D({
+  visitor,
   variant = 'embedded',
   onTeleportZone,
   onOpenSafety,
@@ -554,8 +640,8 @@ export function IsometricFloorPlan3D({
       } ${className}`}
     >
       <Canvas
-        shadows
-        dpr={[1, 2]}
+        shadows={!isMinimap}
+        dpr={[1, 1.5]}
         camera={{
           position: isMinimap ? MINIMAP_CAM_POS : EMBEDDED_CAM_POS,
           fov: isMinimap ? 38 : 34,
@@ -566,6 +652,7 @@ export function IsometricFloorPlan3D({
         <color attach="background" args={['#E3DFD4']} />
         <ArchitecturalModelScene
           onSelectZone={handleSelectZone}
+          visitor={visitor}
           compact={isMinimap}
           resetSignal={resetSignal}
         />
@@ -575,8 +662,8 @@ export function IsometricFloorPlan3D({
       <div className="absolute top-2 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none font-archival text-[9px] uppercase tracking-[0.14em] text-[#0A0A09]/80">
         <span>
           {isMinimap
-            ? 'Approved Plan · 3D Map'
-            : 'REV A Approved Plan (24×16.2m) · Drag to Orbit · Scroll to Zoom'}
+            ? 'Drag to orbit · Select a number'
+            : '24 × 16.2 m · Drag to orbit · Scroll to zoom'}
         </span>
         <div className="flex items-center gap-1.5 pointer-events-auto">
           {onOpenSafety && (
@@ -591,6 +678,7 @@ export function IsometricFloorPlan3D({
           )}
           <button
             type="button"
+            aria-label="Reset map"
             onClick={() => setResetSignal((n) => n + 1)}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-[#0A0A09] bg-[#EDEAE1]/95 hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer"
           >
@@ -614,7 +702,8 @@ export function IsometricFloorPlan3D({
               type="button"
               onClick={() => handleSelectZone(zone)}
               title={`Teleport to ${zone.code}: ${zone.name.EN}`}
-              className={`flex-1 py-1.5 font-archival uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
+              aria-pressed={isActive}
+              className={`flex-1 min-h-10 py-1.5 font-archival uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
                 isActive
                   ? 'bg-[#0A0A09] text-[#EDEAE1] font-bold'
                   : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'

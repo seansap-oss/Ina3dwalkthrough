@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { footprints } from './tour';
+import { screenPoint } from './panorama';
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas');
@@ -9,38 +11,46 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
 }
 
 export function createWarmWoodStoneFloorTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(512, 512);
-  ctx.fillStyle = '#c8beab';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle stone/warm timber plank grid
-  const rows = 8;
-  const rowH = 512 / rows;
-  for (let r = 0; r < rows; r++) {
-    const shade = 192 + ((r * 13) % 18) - 9;
-    ctx.fillStyle = `rgb(${shade + 8}, ${shade}, ${shade - 18})`;
-    ctx.fillRect(0, r * rowH, 512, rowH - 2);
-
-    // Subtle longitudinal grain
-    for (let g = 0; g < 16; g++) {
-      const y = r * rowH + ((g * 4.1) % (rowH - 3));
-      ctx.fillStyle = g % 2 === 0 ? 'rgba(90,74,56,0.06)' : 'rgba(255,250,240,0.06)';
-      ctx.fillRect(0, y, 512, 1.5);
-    }
-
-    // Staggered vertical joints
-    const offset = (r % 2) * 128;
-    ctx.fillStyle = 'rgba(72,62,50,0.22)';
-    ctx.fillRect(0, r * rowH + rowH - 2, 512, 2);
-    for (let x = offset; x < 512; x += 256) {
-      ctx.fillRect(x, r * rowH, 2, rowH);
-    }
+  const [canvas, ctx] = makeCanvas(1920, 1296);
+  // 80 px per metre. Bake grain and contact shadows into a single floor atlas.
+  const grain = ctx.createImageData(canvas.width, canvas.height);
+  for (let i = 0; i < grain.data.length; i += 4) {
+    const x = (i / 4) % 1920,
+      y = Math.floor(i / 7680);
+    const tile = Math.floor(x / 96) * 77 + Math.floor(y / 64) * 342;
+    const base =
+      95 +
+      Math.sin(tile) * 4 +
+      Math.sin(x * 0.037 + y * 0.023) * 2 +
+      5 * (Math.random() - 0.5) -
+      (x % 96 === 0 || y % 64 === 0 ? 17 : 0);
+    grain.data.set([base + 8, base + 3, base - 3, 255], i);
   }
-
+  ctx.putImageData(grain, 0, 0);
+  const boxes = [
+    ...footprints,
+    [0, 0, 24, 0.1],
+    [0, 0, 0.1, 16.2],
+    [0, 16.1, 24, 16.2],
+    [23.9, 0, 24, 16.2],
+  ];
+  for (const blur of [45, 10]) {
+    ctx.shadowBlur = blur;
+    ctx.shadowColor = 'rgba(5,3,2,.84)';
+    ctx.fillStyle = '#211d19';
+    for (const [left, top, right, bottom] of boxes)
+      ctx.fillRect(left * 80, top * 80, (right - left) * 80, (bottom - top) * 80);
+    ctx.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const p = screenPoint(i / 30 - 1, 0, 4.2);
+      ctx.lineTo(p.x * 80, p.z * 80);
+    }
+    ctx.strokeStyle = '#151414';
+    ctx.lineWidth = 13;
+    ctx.stroke();
+  }
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 6);
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -77,66 +87,6 @@ export function createPlasterWallTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createCurved1944WallTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(2048, 640);
-  ctx.fillStyle = '#171614';
-  ctx.fillRect(0, 0, 2048, 640);
-
-  // Subtle warm archival projection wash
-  const grad = ctx.createRadialGradient(1024, 300, 80, 1024, 320, 960);
-  grad.addColorStop(0, 'rgba(237,234,225,0.22)');
-  grad.addColorStop(0.55, 'rgba(139,108,74,0.09)');
-  grad.addColorStop(1, 'rgba(10,10,9,0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 2048, 640);
-
-  // Contour lines evoking Manipur / Loktak terrain
-  ctx.strokeStyle = 'rgba(237,234,225,0.16)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 8; i++) {
-    ctx.beginPath();
-    ctx.moveTo(0, 120 + i * 58);
-    for (let x = 0; x <= 2048; x += 64) {
-      const y = 120 + i * 58 + Math.sin(x * 0.004 + i * 0.8) * 28 + Math.cos(x * 0.009) * 14;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  // Framing archival datum lines
-  ctx.strokeStyle = 'rgba(237,234,225,0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(140, 84);
-  ctx.lineTo(1908, 84);
-  ctx.moveTo(140, 556);
-  ctx.lineTo(1908, 556);
-  ctx.stroke();
-
-  // Monumental "1944" signage in center of 270° wall
-  ctx.fillStyle = '#EDEAE1';
-  ctx.textAlign = 'center';
-  ctx.font = '400 220px Georgia, serif';
-  ctx.fillText('1944', 1024, 385);
-
-  ctx.font = '400 26px "Courier New", monospace';
-  ctx.fillStyle = 'rgba(237,234,225,0.82)';
-  ctx.fillText('14 APRIL · MOIRANG · FIRST FREE SOIL OF INDIA', 1024, 456);
-
-  // Flanking editorial notes
-  ctx.font = '400 20px "Courier New", monospace';
-  ctx.fillStyle = 'rgba(237,234,225,0.62)';
-  ctx.fillText('RANGOON → TIDDIM', 380, 320);
-  ctx.fillText('BISHNUPUR → MOIRANG', 1668, 320);
-  ctx.font = 'italic 30px Georgia, serif';
-  ctx.fillText('Operation U-Go', 380, 365);
-  ctx.fillText('Azad Hind Fauj HQ', 1668, 365);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export function createAzadHindFlagTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(512, 340);
   // Saffron, white, green stripes (archival muted tones)
@@ -147,21 +97,22 @@ export function createAzadHindFlagTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#2d5a3b';
   ctx.fillRect(0, 227, 512, 113);
 
-  // Stylized leaping tiger medallion
-  ctx.strokeStyle = '#0A0A09';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(256, 170, 38, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#6b4423';
-  ctx.beginPath();
-  ctx.ellipse(256, 170, 28, 11, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#0A0A09';
-  ctx.font = '700 13px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('AZAD HIND', 256, 218);
+  // Leaping tiger silhouette and tapering tail, confined to the white band.
+  ctx.fillStyle = '#5a3820';
+  ctx.fill(
+    new Path2D(
+      'M207 164 Q187 164 181 150 Q174 144 176 157 Q180 172 210 171 Q209 181 199 185 L193 202 L205 201 L205 194 L230 181 Q255 191 274 174 L285 199 L301 202 L299 195 L292 191 L290 174 L317 186 L329 185 L325 179 L299 164 L310 158 L305 145 L300 142 L294 133 L288 139 Q274 139 264 151 Q248 164 229 159 Q214 154 207 164 Z',
+    ),
+  );
+  ctx.fillStyle = '#f3ece0';
+  for (let i = 0; i < 7; i++) {
+    const x = 217 + i * 9;
+    ctx.beginPath();
+    ctx.moveTo(x, 156);
+    ctx.lineTo(x + 4, 154);
+    ctx.lineTo(x + 4, 171 + (i % 2) * 5);
+    ctx.fill();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -172,7 +123,7 @@ export function createPortraitTexture(
   name: string,
   role: string,
   year: string,
-  index: number
+  index: number,
 ): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(384, 512);
   // Warm archival passe-partout frame
@@ -218,7 +169,7 @@ export function createPortraitTexture(
 export function createTimelinePanelTexture(
   date: string,
   title: string,
-  caption: string
+  caption: string,
 ): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(512, 320);
   ctx.fillStyle = '#edeae1';
@@ -333,7 +284,7 @@ export function createTheatreScreenTexture(): THREE.CanvasTexture {
   ctx.fillText('Moirang 1944', 512, 276);
   ctx.fillStyle = 'rgba(237,234,225,0.6)';
   ctx.font = '400 16px "Courier New", monospace';
-  ctx.fillText('18 MIN ARCHIVAL DOCUMENTARY · EN / MEI / HI', 512, 326);
+  ctx.fillText('INDIAN NATIONAL ARMY   /   MANIPUR', 512, 326);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

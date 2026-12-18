@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/:page(walkthrough|book|kiosk|hologram|admin)", "destination": "/index.html" }
+  ]
+}

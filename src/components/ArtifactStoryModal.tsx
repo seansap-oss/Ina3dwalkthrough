@@ -1,51 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Maximize2, Minimize2, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { ZONE_COLORS, type InteractiveArtifact } from '../data/interactiveArtifacts';
-import { LANGUAGE_ORDER, useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { LANGUAGE_ORDER, useMuseumStore } from '../store/useMuseumStore';
+
+import { useNarration } from './useNarration';
+import { useExhibitVideo } from '../store/exhibitMedia';
 
 interface ArtifactStoryModalProps {
   artifact: InteractiveArtifact | null;
+  onScreen: (item: InteractiveArtifact) => void;
   onCloseBackToZone: () => void;
 }
 
-const SPEECH_LANG_MAP: Record<MuseumLanguage, string> = {
-  EN: 'en-IN',
-  HI: 'hi-IN',
-  MEI: 'en-IN',
-  JA: 'ja-JP',
-};
-
 export function ArtifactStoryModal({
+  onScreen,
   artifact,
   onCloseBackToZone,
 }: ArtifactStoryModalProps) {
   const language = useMuseumStore((s) => s.language);
   const setLanguage = useMuseumStore((s) => s.setLanguage);
+  const currentZone = useMuseumStore((s) => s.activeZone);
   const overrides = useMuseumStore((s) => s.artifactOverrides);
 
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isVideoOpen, setIsVideoOpen] = useState(false);
   const [isVideoFullscreen, setIsVideoFullscreen] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const stopAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsAudioPlaying(false);
-  };
-
+  const [failed, setFailed] = useState(false);
+  const ov = artifact ? (overrides[artifact.id] ?? {}) : {};
+  const titleText = ov.title?.[language]?.trim() || artifact?.title[language];
+  const storyText = ov.story?.[language]?.trim() || artifact?.story[language];
+  const { url: videoSrc, title: filmTitle, duration: filmDuration } = useExhibitVideo(artifact);
+  const {
+    playing: isAudioPlaying,
+    stop: stopAudio,
+    toggle: handleToggleAudio,
+    message,
+  } = useNarration(
+    artifact?.id,
+    language,
+    titleText + '. ' + storyText,
+    ov.audioUrls?.[language]?.trim() || artifact?.audioUrl,
+    !!(ov.title?.[language]?.trim() || ov.story?.[language]?.trim()),
+  );
   useEffect(() => {
-    stopAudio();
     setIsVideoOpen(false);
     setIsVideoFullscreen(false);
+    setFailed(false);
   }, [artifact?.id]);
-
-  // Two-level ESC: exits fullscreen video FIRST back to popup, then back to zone!
   useEffect(() => {
     if (!artifact) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -63,96 +63,19 @@ export function ArtifactStoryModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [artifact, isVideoFullscreen, onCloseBackToZone]);
 
-  useEffect(() => {
-    stopAudio();
-  }, [language]);
-
   if (!artifact) return null;
 
-  const ov = overrides[artifact.id] ?? {};
-  const titleText = ov.title?.[language]?.trim() || artifact.title[language];
-  const storyText = ov.story?.[language]?.trim() || artifact.story[language];
-  const videoSrc = (ov.videoUrl?.trim() || artifact.videoUrl || null);
-  const filmTitle = ov.filmTitle?.trim() || artifact.filmTitle;
-  const filmDuration = ov.filmDuration?.trim() || artifact.filmDuration;
-  const customAudio = ov.audioUrls?.[language]?.trim() || artifact.audioUrl || null;
   const zoneColor = ZONE_COLORS[artifact.zoneId];
-
-  const handleToggleAudio = () => {
-    if (isAudioPlaying) {
-      stopAudio();
+  const play = (full: boolean) => {
+    stopAudio();
+    if (!full && (artifact.id === 'art-z3-curved-wall' || artifact.id === 'art-z7-screen')) {
+      onScreen(artifact);
       return;
     }
-    const audioPath =
-      customAudio ?? `/audio/${artifact.id}-${language.toLowerCase()}.mp3`;
-    const audio = new Audio(audioPath);
-    audioRef.current = audio;
-    audio.onended = () => setIsAudioPlaying(false);
-    audio.onerror = () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(`${titleText}. ${storyText}`);
-        utter.lang = SPEECH_LANG_MAP[language];
-        utter.rate = 0.96;
-        utter.onend = () => setIsAudioPlaying(false);
-        utter.onerror = () => setIsAudioPlaying(false);
-        setIsAudioPlaying(true);
-        window.speechSynthesis.speak(utter);
-      } else {
-        setIsAudioPlaying(false);
-      }
-    };
-    setIsAudioPlaying(true);
-    audio.play().catch(() => {
-      audio.onerror?.(new Event('error'));
-    });
+    setFailed(false);
+    setIsVideoOpen(true);
+    setIsVideoFullscreen(full);
   };
-
-  // Level 2: Full-Screen Video — closing ALWAYS returns to the Artifact Popup first!
-  if (isVideoFullscreen) {
-    return (
-      <div
-        className="fixed inset-0 z-[70] bg-[#000000] text-[#EDEAE1] flex flex-col justify-between p-5 sm:p-8"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Full screen artifact film"
-      >
-        <div className="flex items-center justify-between gap-4">
-          <div className="font-archival text-xs uppercase tracking-[0.16em] opacity-80">
-            Z{artifact.zoneId} · {filmTitle} ({filmDuration})
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsVideoFullscreen(false)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#EDEAE1]/50 bg-[#000000] hover:bg-[#EDEAE1] hover:text-[#000000] font-archival text-[11px] uppercase tracking-[0.14em] transition-colors cursor-pointer"
-          >
-            <Minimize2 className="w-3.5 h-3.5" />
-            <span>Exit Full Screen → Back to Artifact</span>
-          </button>
-        </div>
-
-        <div className="flex-1 my-5 border border-[#EDEAE1]/25 bg-[#090908] flex flex-col items-center justify-center p-6 text-center relative overflow-hidden">
-          {videoSrc ? (
-            <video src={videoSrc} controls autoPlay className="w-full h-full object-contain" />
-          ) : (
-            <>
-              <Play className="w-16 h-16 mb-5 opacity-70" />
-              <div className="font-editorial text-3xl sm:text-4xl mb-2">{filmTitle}</div>
-              <div className="font-archival text-xs uppercase tracking-[0.2em] opacity-55">
-                Install Gemini / Veo video for {artifact.id} via /admin
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between font-archival text-[10px] uppercase tracking-[0.16em] opacity-50">
-          <span>INA Museum, Moirang · Audio-Visual Archive</span>
-          <span>Press ESC to return to artifact details</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div
       className="fixed inset-0 z-50 bg-[#0A0A09]/72 flex items-center justify-center p-4 sm:p-6"
@@ -168,7 +91,7 @@ export function ArtifactStoryModal({
         className="w-full max-w-3xl bg-[#EDEAE1] text-[#0A0A09] border border-[#0A0A09] max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 bg-[#EDEAE1] border-b border-[#0A0A09] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="sticky top-0 z-10 bg-[#EDEAE1] border-b border-[#0A0A09] px-3 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 font-archival text-[11px] uppercase tracking-[0.14em]">
             <span
               className="w-3 h-3 inline-block border border-[#0A0A09]/40"
@@ -178,9 +101,7 @@ export function ArtifactStoryModal({
             <span className="opacity-45">/</span>
             <span>{artifact.catalogCode}</span>
             {artifact.isOverhead && (
-              <span className="bg-[#0A0A09] text-[#EDEAE1] px-1.5 py-0.5 text-[9px]">
-                OVERHEAD
-              </span>
+              <span className="bg-[#0A0A09] text-[#EDEAE1] px-1.5 py-0.5 text-[9px]">OVERHEAD</span>
             )}
           </div>
 
@@ -191,10 +112,10 @@ export function ArtifactStoryModal({
                 stopAudio();
                 onCloseBackToZone();
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#0A0A09] bg-[#0A0A09] text-[#EDEAE1] hover:bg-[#22211e] font-archival text-[10px] uppercase tracking-[0.14em] cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#0A0A09] bg-[#0A0A09] text-[#EDEAE1] hover:bg-[#22211e] font-archival text-[10px] uppercase tracking-[0.14em] cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Zone Z{artifact.zoneId}</span>
+              <span>Back to Zone Z{currentZone}</span>
             </button>
             <button
               type="button"
@@ -203,7 +124,7 @@ export function ArtifactStoryModal({
                 stopAudio();
                 onCloseBackToZone();
               }}
-              className="p-1.5 border border-[#0A0A09] hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer"
+              className="p-2.5 sm:p-1.5 border border-[#0A0A09] hover:bg-[#0A0A09] hover:text-[#EDEAE1] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -217,7 +138,7 @@ export function ArtifactStoryModal({
               key={l.code}
               type="button"
               onClick={() => setLanguage(l.code)}
-              className={`py-2 font-archival text-[11px] tracking-wider transition-colors cursor-pointer ${
+              className={`py-2 min-h-10 font-archival text-[11px] tracking-wider transition-colors cursor-pointer ${
                 language === l.code
                   ? 'bg-[#0A0A09] text-[#EDEAE1] font-bold'
                   : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
@@ -240,15 +161,29 @@ export function ArtifactStoryModal({
               >
                 {titleText}
               </h2>
-              <p className="font-ui text-sm leading-relaxed text-[#23221f]">
-                {storyText}
-              </p>
+              <p className="font-ui text-sm leading-relaxed text-[#23221f]">{storyText}</p>
             </div>
 
             <div className="mt-6 pt-4 border-t border-[#0A0A09]/25">
+              <p className="mb-3 text-xs">
+                {
+                  {
+                    EN: 'Tap to hear the story or play the related film.',
+                    HI: 'कहानी सुनने या फ़िल्म देखने के लिए नीचे टैप करें।',
+                    JA: '音声解説または映像を選んでください。',
+                    MEI: 'ꯋꯥꯔꯤ ꯇꯥꯕ ꯅꯠꯇ꯭ꯔꯒ ꯚꯤꯗꯤꯑꯣ ꯌꯦꯡꯕ ꯈꯟꯕꯤꯌꯨ꯫',
+                  }[language]
+                }
+              </p>
+              <p role="status" className="text-xs mb-2 min-h-4">
+                {message}
+              </p>
               <button
                 type="button"
-                onClick={handleToggleAudio}
+                onClick={() => {
+                  setIsVideoOpen(false);
+                  handleToggleAudio();
+                }}
                 className={`w-full py-3 px-4 border border-[#0A0A09] flex items-center justify-between font-archival text-[11px] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
                   isAudioPlaying
                     ? 'bg-[#0A0A09] text-[#EDEAE1]'
@@ -268,56 +203,58 @@ export function ArtifactStoryModal({
             </div>
           </div>
 
-          <div className="md:col-span-6 p-6 bg-[#E3DFD4] flex flex-col justify-between gap-4">
-            <div className="aspect-video border border-[#0A0A09] bg-[#000000] text-[#EDEAE1] relative flex flex-col items-center justify-center p-4 text-center overflow-hidden">
-              {isVideoOpen && videoSrc ? (
-                <video src={videoSrc} controls autoPlay className="w-full h-full object-contain" />
+          <section className="md:col-span-6 bg-[#E3DFD4] p-5 flex flex-col gap-4 justify-center">
+            <div
+              className={
+                isVideoFullscreen
+                  ? 'fixed inset-0 z-[80] bg-black flex items-center'
+                  : 'relative aspect-video bg-black text-white'
+              }
+            >
+              {failed || videoSrc === '' ? (
+                <p role="alert" className="text-white p-4 text-sm">
+                  Film unavailable. Check the file or direct link in Admin.
+                </p>
+              ) : isVideoOpen && videoSrc ? (
+                <video
+                  className="w-full h-full object-contain"
+                  src={videoSrc}
+                  playsInline
+                  controls
+                  autoPlay
+                  onError={() => setFailed(true)}
+                />
               ) : (
                 <button
-                  type="button"
-                  onClick={() => setIsVideoOpen(true)}
-                  className="flex flex-col items-center justify-center w-full h-full cursor-pointer hover:opacity-85 transition-opacity"
+                  className="w-full h-full flex flex-col gap-2 justify-center items-center font-archival text-xs uppercase cursor-pointer"
+                  disabled={!videoSrc}
+                  onClick={() => play(false)}
                 >
-                  <Play className="w-9 h-9 mb-2.5 opacity-80" />
-                  <span className="font-archival text-[11px] uppercase tracking-[0.14em]">
-                    {isVideoOpen ? 'Install Video via /admin' : 'Play Related Film'}
-                  </span>
-                  <span className="font-archival text-[10px] opacity-55 mt-1">
-                    {filmTitle} · {filmDuration}
+                  <Play size={36} />
+                  {artifact.id === 'art-z3-curved-wall' || artifact.id === 'art-z7-screen'
+                    ? 'Play on museum screen'
+                    : 'Play Related Film'}
+                  <span className="opacity-75 text-[11px]">
+                    {filmTitle} {filmDuration}
                   </span>
                 </button>
               )}
-
               <button
-                type="button"
-                onClick={() => {
-                  setIsVideoOpen(true);
-                  setIsVideoFullscreen(true);
-                }}
-                title="Expand video to full screen"
-                className="absolute top-2.5 right-2.5 p-1.5 bg-[#000000]/80 border border-[#EDEAE1]/40 text-[#EDEAE1] hover:bg-[#EDEAE1] hover:text-[#000000] transition-colors cursor-pointer"
+                aria-label={isVideoFullscreen ? 'Return to story' : 'Expand film'}
+                className="absolute right-2 top-2 text-white p-2 bg-black/70 border cursor-pointer"
+                onClick={() => (isVideoFullscreen ? setIsVideoFullscreen(false) : play(true))}
               >
-                <Maximize2 className="w-3.5 h-3.5" />
+                {isVideoFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
               </button>
             </div>
-
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsVideoOpen(true);
-                  setIsVideoFullscreen(true);
-                }}
-                className="w-full py-2.5 px-4 border border-[#0A0A09] bg-[#EDEAE1] hover:bg-[#0A0A09] hover:text-[#EDEAE1] transition-colors inline-flex items-center justify-center gap-2 font-archival text-[11px] uppercase tracking-[0.14em] cursor-pointer"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Watch Full Screen</span>
-              </button>
-              <div className="font-archival text-[10px] uppercase tracking-[0.12em] text-[#4A4944] text-center">
-                Closing video returns here first
-              </div>
-            </div>
-          </div>
+            <button
+              disabled={!videoSrc}
+              onClick={() => play(true)}
+              className="flex gap-2 items-center justify-center border bg-[#EDEAE1] py-3 text-xs uppercase font-archival cursor-pointer"
+            >
+              <Maximize2 size={16} /> Watch Full Screen
+            </button>
+          </section>
         </div>
       </div>
     </div>

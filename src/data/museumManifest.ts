@@ -110,8 +110,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.0, 0.14],
     teleportT: 0.05,
     bounds: { x: 12.6, z: 10.2, width: 11.4, depth: 6.0 },
-    cameraPosition: { x: 16.8, y: 1.62, z: 14.5 },
-    cameraTarget: { x: 16.2, y: 1.35, z: 11.4 },
+    cameraPosition: { x: 15.92, y: 1.62, z: 14.84 },
+    cameraTarget: { x: 15.77, y: 1.61, z: 11.86 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
       {
@@ -163,8 +163,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.14, 0.3],
     teleportT: 0.22,
     bounds: { x: 18.8, z: 5.0, width: 5.2, depth: 8.6 },
-    cameraPosition: { x: 21.4, y: 1.62, z: 9.8 },
-    cameraTarget: { x: 23.6, y: 1.75, z: 9.2 },
+    cameraPosition: { x: 20.09, y: 1.62, z: 9.62 },
+    cameraTarget: { x: 23.83, y: 1.76, z: 9.6 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
       {
@@ -201,13 +201,13 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
       JA: '曲面イマーシブ歴史ウォール',
     },
     subtitle: {
-      EN: 'NW-Facing “1944” Arc & Seated Diorama Alcove',
-      HI: 'उत्तर-पश्चिम की ओर "1944" दीवार एवं डायोरामा कक्ष',
+      EN: 'Twin-projector panorama & diorama alcove',
+      HI: 'अवतल "1944" प्रक्षेपण दीवार एवं डायोरामा कक्ष',
       MEI: '꯱꯹꯴꯴ ꯀꯔꯚ ꯐꯛꯂꯥꯡ ꯑꯃꯁꯨꯡ ꯗꯥꯏꯑꯣꯔꯥꯃꯥ ꯀꯥ',
-      JA: '北西向き「1944」曲面壁とジオラマ鑑賞ブース',
+      JA: '「1944」凹面スクリーンとジオラマ鑑賞ブース',
     },
     summary: {
-      EN: 'Central sculptural curved wall whose convex “1944” facade faces the Timeline Corridor (NW), paired directly south with an enclosed AV diorama viewing booth featuring a seated figure facing a glowing Manipur hills battlefield mural.',
+      EN: 'Two ceiling projectors meet on the inside of a curved screen. Follow the changing landscape of Moirang, then explore the diorama behind the screen.',
       HI: 'केंद्रीय वक्राकार दीवार जिसका "1944" भाग समयरेखा गलियारे की ओर है, तथा दक्षिण में मणिपुर पहाड़ियों के दृश्य वाला छोटा डियोरामा कक्ष है।',
       MEI: '꯱꯹꯴꯴ ꯀꯔꯚ ꯐꯛꯂꯥꯡ ꯑꯃꯁꯨꯡ ꯃꯈꯥꯗ ꯃꯅꯤꯄꯨꯔ ꯆꯤꯡꯁꯤꯡ ꯎꯠꯄ ꯗꯥꯏꯑꯣꯔꯥꯃꯥ ꯀꯥ ꯂꯩ꯫',
       JA: '中央に据えられた「1944」曲面壁と、南側に併設されたマニプリ丘陵ジオラマ鑑賞ブース。',
@@ -216,8 +216,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.3, 0.44],
     teleportT: 0.37,
     bounds: { x: 10.4, z: 5.4, width: 6.4, depth: 5.4 },
-    cameraPosition: { x: 11.4, y: 1.62, z: 4.5 },
-    cameraTarget: { x: 13.5, y: 1.85, z: 6.8 },
+    cameraPosition: { x: 13.8, y: 1.62, z: 2.92 },
+    cameraTarget: { x: 13.8, y: 1.92, z: 8.17 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
       {
@@ -236,7 +236,7 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
           MEI: 'ꯁꯣꯔ꯭ꯠ-ꯊ꯭ꯔꯣ ꯄ꯭ꯔꯣꯖꯦꯛꯇꯔ ꯑꯅꯤꯅ ꯃꯩ ꯊꯥꯔꯤꯕ ꯄꯦꯅꯣꯔꯥꯃꯥ ꯐꯛꯂꯥꯡ꯫',
           JA: '2台の短焦点プロジェクターが映すパノラマ壁と隣接するジオラマ鑑賞ブース。',
         },
-        position: { x: 12.6, y: 2.0, z: 6.3 },
+        position: { x: 13.8, y: 1.93, z: 8.17 },
         media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
         railT: 0.37,
         artifactKind: 'film',
@@ -269,8 +269,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.44, 0.58],
     teleportT: 0.5,
     bounds: { x: 7.2, z: 0.0, width: 11.6, depth: 5.4 },
-    cameraPosition: { x: 14.2, y: 1.62, z: 3.4 },
-    cameraTarget: { x: 14.2, y: 1.8, z: 0.6 },
+    cameraPosition: { x: 13.68, y: 1.62, z: 4.97 },
+    cameraTarget: { x: 14.1, y: 1.8, z: 0.36 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
       {
@@ -322,8 +322,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.58, 0.75],
     teleportT: 0.67,
     bounds: { x: 0.0, z: 0.0, width: 7.2, depth: 10.2 },
-    cameraPosition: { x: 3.1, y: 1.62, z: 3.8 },
-    cameraTarget: { x: 2.8, y: 1.8, z: 1.0 },
+    cameraPosition: { x: 3.64, y: 1.62, z: 4.93 },
+    cameraTarget: { x: 3.49, y: 1.63, z: 1.22 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: true },
     exhibits: [
       {
@@ -375,8 +375,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.75, 0.87],
     teleportT: 0.81,
     bounds: { x: 4.0, z: 4.2, width: 3.2, depth: 5.2 },
-    cameraPosition: { x: 2.5, y: 1.62, z: 6.9 },
-    cameraTarget: { x: 5.6, y: 1.45, z: 6.8 },
+    cameraPosition: { x: 2.35, y: 1.62, z: 6.93 },
+    cameraTarget: { x: 5.6, y: 1.43, z: 6.8 },
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
       {
@@ -428,8 +428,8 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
     walkthroughRange: [0.87, 1.0],
     teleportT: 0.94,
     bounds: { x: 0.0, z: 10.2, width: 7.2, depth: 6.0 },
-    cameraPosition: { x: 6.5, y: 1.62, z: 13.0 },
-    cameraTarget: { x: 0.6, y: 1.7, z: 13.0 },
+    cameraPosition: { x: 6.58, y: 1.62, z: 13 },
+    cameraTarget: { x: 0.24, y: 1.88, z: 13 },
     seatCount: 36,
     media: { photoUrl: null, videoUrl: null, model3dUrl: null, isOverhead: false },
     exhibits: [
@@ -458,45 +458,22 @@ export const MUSEUM_ZONES: ZoneManifest[] = [
   },
 ];
 
-/**
- * EXACT WHITE-DASHED MAIN CIRCULATION PATH FROM APPROVED PLAN:
- * Entrance (D: x=16.8, z=16.2) → Z1 Lobby → East past Reception → North into Z2
- * → West past Golden Tiger Mural → Z4 Timeline (above curved 1944 Z3)
- * → West into Z5 → South past Z6 Blue Glass → Z7 Freedom Theatre → EXIT (from AV)
- */
-export const GUIDED_RAIL_POINTS: [number, number, number][] = [
-  [16.8, 1.62, 15.2], // 0: Main Entrance D
-  [16.4, 1.62, 13.8], // 1: Z1 Lobby center (facing Book, Flag & Tiger!)
-  [18.8, 1.62, 13.8], // 2: Z1 East past Reception desk
-  [21.4, 1.62, 12.6], // 3: Z2 Entry (Far Right Wing)
-  [21.4, 1.62, 9.2],  // 4: Z2 Heroes & Personalities center
-  [20.8, 1.62, 5.6],  // 5: Z2 North toward Golden Tiger Mural
-  [18.4, 1.62, 3.4],  // 6: Golden Tiger turn West into Z4
-  [14.2, 1.62, 3.5],  // 7: Z4 Moirang 1944 Timeline center (north of Z3 1944 curve)
-  [10.2, 1.62, 4.0],  // 8: Z3/Z4 junction viewing convex "1944" arc
-  [7.8, 1.62, 3.3],   // 9: Z4→Z5 Transition
-  [4.0, 1.62, 3.3],   // 10: Z5 North multi-compartment showcase
-  [2.5, 1.62, 4.8],   // 11: Z5 West wing (under ceiling-hung banners)
-  [2.5, 1.62, 7.6],   // 12: Z6 Blue Glass Special Display (east side)
-  [3.1, 1.62, 9.8],   // 13: Z6→Z7 Entry
-  [6.4, 1.62, 11.4],  // 14: Z7 Rear entry
-  [6.4, 1.62, 13.0],  // 15: Z7 Center aisle facing 36 seats & West screen
-  [3.8, 1.62, 15.2],  // 16: Z7 South aisle to far-left EXIT (from AV)
-  [1.2, 1.62, 15.1],  // 17: Far-left EXIT (from AV) door
+// Camera stops are also knots of the circulation spline, shared with the map.
+const stop = (id: number): [number,number,number] => {
+  const {x,y,z} = MUSEUM_ZONES[id-1].cameraPosition;
+  return [x,y,z];
+};
+export const GUIDED_RAIL_POINTS: [number,number,number][] = [
+  [16.8,1.62,15.65], stop(1), [17.96,1.62,13.68], [20.1,1.62,12.54],
+  stop(2), [19.4,1.62,6.2], [18.3,1.62,3.46], [16.2,1.62,3.04],
+  stop(3), stop(4), [9.5,1.62,4.2], [5.25,1.62,3.45], stop(5),
+  [2.66,1.62,5.39], stop(6), [3.04,1.62,9.54], [6.25,1.62,10.15],
+  [6.62,1.62,11.1], stop(7), [6.49,1.62,15.44], [1.15,1.62,15.45],
 ];
 
-/**
- * SECONDARY RETURN BRANCH (from Z7/Z6 back North-East toward Z4/Z3/Main Entrance)
- * shown explicitly on the 3D map so visitors see both exit directions!
- */
 export const RETURN_PATH_POINTS: [number, number][] = [
-  [3.4, 10.6],
-  [8.4, 9.8],
-  [8.8, 6.2],
-  [10.6, 5.2],
-  [17.6, 5.4],
-  [18.0, 11.4],
-  [16.8, 15.6],
+  [3.4, 10.4], [8.4, 9.8], [8.8, 6.2], [10.6, 5.1],
+  [17.6, 5.1], [18.55, 11.4], [16.8, 15.6],
 ];
 
 export const getZoneById = (id: ZoneId): ZoneManifest =>

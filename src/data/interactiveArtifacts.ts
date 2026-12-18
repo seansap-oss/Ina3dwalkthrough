@@ -27,6 +27,125 @@ export const ZONE_COLORS: Record<ZoneId, string> = {
   7: '#4A607A', // Z7 Freedom Theatre / AV Room — Slate Blue
 };
 
+type Translation = [string, string, string, string];
+function caption([EN, HI, MEI, JA]: Translation) {
+  return { EN, HI, MEI, JA };
+}
+function exhibit(
+  zoneId: 4 | 5,
+  number: number,
+  id: string,
+  position: InteractiveArtifact['position'],
+  name: Translation,
+  text: Translation,
+): InteractiveArtifact {
+  return {
+    zoneId,
+    catalogCode: 'INA-Z' + zoneId + '-00' + number,
+    id: 'art-z' + zoneId + '-' + id,
+    position,
+    title: caption(name),
+    story: caption(text),
+    dateLabel: '1944',
+    filmTitle: 'Moirang 1944',
+    filmDuration: '00:24',
+  };
+}
+export const timeline = [
+  exhibit(
+    4,
+    2,
+    'route',
+    [13.13, 1.29, 1.55],
+    ['The campaign route', 'अभियान का मार्ग', 'ꯂꯥꯟꯒꯤ ꯂꯝꯕꯤ', '進軍経路'],
+    [
+      'Follow the line from the hills to Moirang. The passes and river valleys shaped the movement of troops and supplies.',
+      'पहाड़ियों से मोइरांग तक का मार्ग देखिए। दर्रों और नदी घाटियों ने सैनिकों और रसद की आवाजाही तय की।',
+      'ꯆꯤꯡꯗꯒꯤ ꯃꯣꯏꯔꯥꯡ ꯐꯥꯎꯕꯒꯤ ꯂꯝꯕꯤ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '丘陵からモイランへ続く道です。峠と川の谷が兵士や物資の移動を左右しました。',
+    ],
+  ),
+  exhibit(
+    4,
+    3,
+    'dispatch',
+    [14.38, 1.29, 1.55],
+    ['Field dispatch', 'मैदानी संदेश', 'ꯂꯥꯟꯐꯝꯒꯤ ꯄꯥꯎ', '野戦通信'],
+    [
+      'A dispatch records an event for people far from the front. Look for the date of the Moirang flag raising on this illustrated sheet.',
+      'मैदानी संदेश दूर बैठे लोगों तक घटनाओं की खबर पहुँचाते थे। इस चित्र में मोइरांग में झंडा फहराने की तारीख देखिए।',
+      'ꯃꯣꯏꯔꯥꯡꯗ ꯐꯤꯔꯥꯜ ꯄꯥꯏꯈꯠꯈꯤꯕ ꯇꯥꯡ ꯑꯗꯨ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '前線の出来事を遠くに伝える通信です。図の中でモイランの旗が掲げられた日を探してください。',
+    ],
+  ),
+  exhibit(
+    4,
+    4,
+    'tricolour',
+    [15.63, 1.29, 1.55],
+    ['The tricolour', 'तिरंगा', 'ꯃꯆꯨ ꯑꯍꯨꯝꯒꯤ ꯐꯤꯔꯥꯜ', '三色旗'],
+    [
+      'Compare the three bands with the flag in the mural above. The leaping tiger also appears on the sculpture in the lobby.',
+      'इन तीन रंगों की तुलना ऊपर के चित्र के झंडे से कीजिए। छलांग लगाता बाघ प्रवेश कक्ष की मूर्ति में भी दिखाई देता है।',
+      'ꯂꯣꯕꯤꯒꯤ ꯀꯩ ꯑꯃꯁꯨꯡ ꯐꯤꯔꯥꯜꯒꯤ ꯀꯩ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '上の壁画の旗と三色の帯を見比べてください。跳ぶ虎はロビーの彫刻にも登場します。',
+    ],
+  ),
+];
+export const cabinet = [
+  exhibit(
+    5,
+    1,
+    'showcase',
+    [1.75, 1.49, 1.55],
+    ['Azad Hind currency', 'आज़ाद हिंद मुद्रा', 'ꯑꯥꯖꯥꯗ ꯍꯤꯟꯗ ꯁꯦꯜ', '自由インドの紙幣'],
+    [
+      'On this illustrated note, the border frames a denomination. Currency designs can tell us how a movement imagined its future.',
+      'इस चित्रित नोट के बीच में उसका मूल्य है। मुद्रा की बनावट बताती है कि एक आंदोलन ने अपने भविष्य की कल्पना कैसे की।',
+      'ꯃꯁꯤ ꯑꯥꯖꯥꯗ ꯍꯤꯟꯗꯒꯤ ꯁꯦꯜꯒꯤ ꯃꯃꯤꯅꯤ꯫',
+      'この紙幣の図では額面が枠で囲まれています。意匠には運動が思い描いた未来が表れています。',
+    ],
+  ),
+  exhibit(
+    5,
+    3,
+    'stamps',
+    [3.19, 1.49, 1.55],
+    ['Provisional stamps', 'अस्थायी डाक टिकट', 'ꯗꯥꯛ ꯇꯤꯀꯦꯠ', '暫定切手'],
+    [
+      'Notice the repeating pattern and the tiny perforations. A stamp could carry a political message in the space of a fingertip.',
+      'बार बार दोहराए गए चित्र और छोटे छोटे छेद देखिए। एक छोटा सा डाक टिकट भी राजनीतिक संदेश पहुँचा सकता था।',
+      'ꯗꯥꯛ ꯇꯤꯀꯦꯠ ꯑꯁꯤꯒꯤ ꯃꯃꯤ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '繰り返す模様と小さな目打ちを見てください。指先ほどの切手でも政治的なメッセージを伝えられました。',
+    ],
+  ),
+  exhibit(
+    5,
+    4,
+    'badge',
+    [4.63, 1.49, 1.55],
+    ['Tiger badge', 'बाघ का बिल्ला', 'ꯀꯩꯒꯤ ꯈꯨꯗꯝ', '虎の徽章'],
+    [
+      'The leaping tiger links this badge to the flag and the bronze figure at the entrance. A uniform badge made that shared identity visible.',
+      'इस बिल्ले पर छलांग लगाता बाघ झंडे और प्रवेश द्वार की कांस्य मूर्ति से जुड़ा है। यह वर्दी पर एक साझा पहचान थी।',
+      'ꯀꯩꯒꯤ ꯈꯨꯗꯝ ꯑꯁꯤ ꯐꯤꯔꯥꯜꯗꯁꯨ ꯎꯕ ꯐꯪꯏ꯫',
+      '跳ぶ虎は旗や入口のブロンズ像にも見られます。制服の徽章は仲間のしるしでした。',
+    ],
+  ),
+  exhibit(
+    5,
+    5,
+    'letter',
+    [6.07, 1.49, 1.55],
+    ['Letters home', 'घर को लिखे पत्र', 'ꯌꯨꯝꯗ ꯊꯥꯈꯤꯕ ꯆꯤꯊꯤ', '家族への手紙'],
+    [
+      'The folds in this illustrated letter suggest a long journey. Personal letters tell a different story from a military report.',
+      'इस पत्र की तहें एक लंबी यात्रा का संकेत देती हैं। निजी पत्र सैनिक रिपोर्ट से अलग कहानी बताते हैं।',
+      'ꯌꯨꯝꯗ ꯊꯥꯈꯤꯕ ꯆꯤꯊꯤꯒꯤ ꯃꯃꯤ ꯑꯁꯤ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '手紙の折り目から長い旅が想像できます。私信には軍の報告と異なる物語があります。',
+    ],
+  ),
+];
 export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
   // Z1 — Lobby & Orientation (Main Entrance D)
   {
@@ -46,7 +165,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'D ꯃꯦꯟ ꯑꯦꯟꯇ꯭ꯔꯦꯟꯁ ꯃꯥꯡꯗ ꯂꯩꯕ ꯏꯟꯇꯔꯑꯦꯛꯇꯤꯚ ꯂꯥꯏꯔꯤꯛ ꯑꯃꯁꯨꯡ ꯐꯤꯔꯥꯜ ꯑꯁꯤꯅ ꯃꯣꯏꯔꯥꯡꯒꯤ ꯄꯨꯋꯥꯔꯤ ꯇꯥꯛꯏ꯫',
       JA: '正面玄関Dの正面に据えられたインタラクティブ記録書と自由インド三色旗。モイラン解放の物語への導入です。',
     },
-    position: [14.3, 1.45, 11.9],
+    position: [14.72, 1.29, 12.32],
     filmTitle: 'Opening the Moirang Folio',
     filmDuration: '02:15',
   },
@@ -67,7 +186,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'ꯖꯣꯟ ꯱ ꯗꯥ ꯎꯠꯂꯤꯕ ꯀꯩ ꯆꯣꯡꯕ ꯃꯤꯇꯝ — ꯑꯥꯖꯥꯗ ꯍꯤꯟꯗ ꯐꯧꯖꯀꯤ ꯁꯛꯇꯝ꯫',
       JA: 'ゾーン1の正面で来館者を迎える跳躍する虎の彫刻。マニプリへ進軍したINAの象徴です。',
     },
-    position: [16.9, 1.55, 11.8],
+    position: [17.66, 1.91, 12.18],
     filmTitle: 'Emblem of the Azad Hind Fauj',
     filmDuration: '02:45',
   },
@@ -90,7 +209,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'ꯑꯥꯖꯥꯗ ꯍꯤꯟꯗ ꯐꯧꯖꯀꯤ ꯂꯨꯆꯤꯡꯕ ꯅꯦꯇꯥꯖꯤ ꯁꯨꯚꯥꯁ ꯆꯟꯗ꯭ꯔ ꯕꯣꯁ꯫',
       JA: '自由インド国民軍（INA）最高司令官。「チャロ・デリー」の号令でモイラン作戦を牽引しました。',
     },
-    position: [23.4, 1.9, 7.6],
+    position: [23.59, 2.42, 7.96],
     filmTitle: 'Voice of Netaji',
     filmDuration: '02:50',
   },
@@ -111,7 +230,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: '꯱꯹꯴꯴ ꯒꯤ ꯑꯦꯄ꯭ꯔꯤꯜ ꯱꯴ ꯗꯥ ꯃꯣꯏꯔꯥꯡꯗꯥ ꯐꯤꯔꯥꯜ ꯊꯥꯡꯒꯠꯈꯤꯕ ꯀꯔꯅꯦꯜ ꯁꯧꯀꯠ ꯑꯂꯤ ꯃꯂꯤꯛ꯫',
       JA: '1944年4月14日、モイラン・カングラで三色旗を掲揚したバハドゥール隊指揮官。',
     },
-    position: [23.4, 1.9, 9.6],
+    position: [23.59, 2.42, 9.96],
     filmTitle: 'Command at Moirang',
     filmDuration: '02:32',
   },
@@ -132,7 +251,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'ꯃꯩꯔꯦꯝꯕꯝ ꯀꯣꯏꯔꯦꯡ ꯁꯤꯡꯍ ꯑꯃꯁꯨꯡ ꯃꯅꯤꯄꯨꯔꯒꯤ ꯂꯥꯟꯃꯤ ꯱꯷ ꯕꯨ ꯏꯀꯥꯏ ꯈꯨꯝꯅꯕ ꯐꯤꯖꯣꯜ ꯎꯠꯐꯝ꯫',
       JA: 'コイレン・シンやランドニ・デヴィ、ケイナ・デヴィを含む17名のマニプリ出身闘士を称える展示。',
     },
-    position: [19.4, 1.75, 6.2],
+    position: [23.59, 2.42, 11.96],
     filmTitle: 'Women & Men of Moirang',
     filmDuration: '03:04',
   },
@@ -153,12 +272,12 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'Z2 ꯗꯒꯤ Z4 ꯗꯥ ꯂꯩꯔꯛꯄꯗꯥ ꯎꯕ ꯁꯅꯥꯒꯤ ꯀꯩ ꯃꯨꯔꯥꯜ꯫',
       JA: 'ゾーン2（英雄）からゾーン4（年表）への転換点を飾る黄金の虎のレリーフ壁画。',
     },
-    position: [18.6, 2.05, 1.1],
+    position: [19.84, 2.59, 0.41],
     filmTitle: 'Symbol of Freedom',
     filmDuration: '01:55',
   },
 
-  // Z3 — Curved Immersive History Wall (NW-facing 1944 Arc) + South Diorama Booth
+  // Z3 — Curved Immersive History Wall (Inside 1944 Arc) + South Diorama Booth
   {
     id: 'art-z3-curved-wall',
     zoneId: 3,
@@ -171,12 +290,12 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       JA: '曲面「1944」短焦点プロジェクション壁',
     },
     story: {
-      EN: 'Outer convex “1944” facade curving toward the Timeline Corridor, illuminated by twin ceiling short-throw projectors to eliminate shadow blocking and edge defocus.',
+      EN: 'Two short-throw projectors cast overlapping images onto the concave face of this wall. The panorama blends illustrations of the Manipur hills and the flag raising at Moirang.',
       HI: 'दो छत-माउंटेड शॉर्ट-थ्रो प्रोजेक्टर द्वारा प्रकाशित वक्राकार "1944" दीवार।',
       MEI: 'ꯁꯣꯔ꯭ꯠ-ꯊ꯭ꯔꯣ ꯄ꯭ꯔꯣꯖꯦꯛꯇꯔ ꯑꯅꯤꯅ ꯃꯩ ꯊꯥꯔꯤꯕ ꯱꯹꯴꯴ ꯀꯔꯚ ꯐꯛꯂꯥꯡ꯫',
       JA: '影や歪みを抑える2台の短焦点プロジェクターが投影する、タイムライン回廊向きの曲面壁。',
     },
-    position: [11.6, 2.0, 6.2],
+    position: [11.22, 2.86, 7.14],
     filmTitle: 'Operation U-Go: 1944 Panorama',
     filmDuration: '04:12',
   },
@@ -220,33 +339,26 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'C–D ꯐꯛꯂꯥꯡꯗꯥ ꯎꯠꯂꯤꯕ ꯱꯹꯴꯴ ꯒꯤ ꯐꯤꯔꯥꯜ ꯊꯥꯡꯒꯠꯄꯒꯤ ꯄꯨꯋꯥꯔꯤ ꯃꯨꯔꯥꯜ꯫',
       JA: '北壁のえんじ色のメインウォール中央に掲げられた、モイラン・カングラ旗掲揚の大壁画。',
     },
-    position: [14.1, 2.0, 0.72],
+    position: [15.87, 2.92, 0.44],
     filmTitle: 'Five O’Clock at Kangla',
     filmDuration: '03:20',
   },
 
-  // Z5 — Artifact Discovery Hall (North Showcase, 3 West Cases, Overhead Banners)
-  {
-    id: 'art-z5-showcase',
-    zoneId: 5,
-    catalogCode: 'INA-Z5-001',
-    dateLabel: '1942–1945',
-    title: {
-      EN: 'North Multi-Compartment Artifact Showcase',
-      HI: 'उत्तरी बहु-कक्ष पुरावशेष शोकेस',
-      MEI: 'ꯑꯋꯥꯡꯒꯤ ꯄꯣꯠꯂꯝ ꯚꯤꯇ꯭ꯔꯤꯟ',
-      JA: '北壁マルチコンパートメント展示ケース',
-    },
-    story: {
-      EN: 'Full-width illuminated showcase containing recovered Azad Hind Bank currency notes, provisional stamps (MOI-1944-014), officer badges, canteens, and personal letters.',
-      HI: 'आज़ाद हिंद बैंक नोट, अंतरिम डाक टिकट (MOI-1944-014), पीतल के बिल्ले, कैंटीन और ऐतिहासिक पत्र।',
-      MEI: 'ꯑꯥꯖꯥꯗ ꯍꯤꯟꯗ ꯁꯦꯟ, ꯁ꯭ꯇꯦꯝꯞ (MOI-1944-014), ꯕꯦꯖ ꯑꯃꯁꯨꯡ ꯆꯤꯊꯤꯁꯤꯡ꯫',
-      JA: '自由インド銀行券、暫定切手（MOI-1944-014）、徽章、水筒、手紙を収めた大型横長ケース。',
-    },
-    position: [3.6, 1.45, 1.6],
-    filmTitle: 'Treasures of the Soil',
-    filmDuration: '03:12',
-  },
+  ...timeline,
+  ...cabinet,
+  exhibit(
+    4,
+    5,
+    'map',
+    [11.99, 2.44, 0.44],
+    ['Map of the approach', 'मार्ग का नक्शा', 'ꯂꯝꯕꯤꯒꯤ ꯃꯦꯞ', '進軍路の図'],
+    [
+      'This schematic map traces the approach through the hills to Moirang. Compare the marked route with the first panel in the cabinet.',
+      'यह सांकेतिक नक्शा पहाड़ियों से मोइरांग तक का मार्ग दिखाता है। इसकी तुलना अलमारी के पहले चित्र से कीजिए।',
+      'ꯃꯣꯏꯔꯥꯡ ꯐꯥꯎꯕꯒꯤ ꯂꯝꯕꯤ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      '丘陵を越えてモイランに至る模式図です。展示ケースの最初の図と比べてください。',
+    ],
+  ),
   {
     id: 'art-z5-overhead-flag',
     zoneId: 5,
@@ -277,19 +389,19 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
     catalogCode: 'INA-Z6-001',
     dateLabel: 'SIGNATURE RELIC',
     title: {
-      EN: 'Blue Glass Special Artifact Display',
-      HI: 'नीला काँच विशेष प्रदर्शनी धरोहर',
-      MEI: 'ꯕ꯭ꯂꯨ ꯒ꯭ꯂꯥꯁ ꯑꯈꯟꯅꯕ ꯎꯠꯐꯝ',
-      JA: 'ブルーガラス特別遺品展示ケース',
+      EN: 'The Springing Tiger',
+      HI: 'छलांग लगाता बाघ',
+      MEI: 'ꯆꯣꯡꯂꯤꯕ ꯀꯩ',
+      JA: '跳躍する虎',
     },
     story: {
-      EN: 'Elongated North–South translucent teal-blue glass enclosure framing the museum’s signature ceremonial relic pedestal under cool optical uplighting.',
-      HI: 'उत्तर–दक्षिण दिशा में फैला चमकदार नीले काँच का केस, जिसमें मुख्य धरोहर 360° सुरक्षित है।',
-      MEI: 'ꯇꯤꯜ ꯕ꯭ꯂꯨ ꯒ꯭ꯂꯥꯁ ꯀꯦꯁ ꯃꯅꯨꯡꯗꯥ ꯎꯠꯂꯤꯕ ꯃꯔꯨꯑꯣꯏꯕ ꯄꯣꯠꯂꯝ꯫',
-      JA: '南北に延びる発光ティールブルーガラスの特別ケース。象徴的な遺品を360°から鑑賞できます。',
+      EN: 'Look at the outstretched paws and the tail held straight behind the body. As the bronze tiger turns, compare its pose with the tiger on the flag and the badge in the field archive.',
+      HI: 'आगे बढ़े पंजों और पीछे फैली पूँछ को देखिए। जब कांसे का बाघ घूमता है, तो उसकी मुद्रा की तुलना झंडे और बिल्ले पर बने बाघ से कीजिए।',
+      MEI: 'ꯐꯤꯔꯥꯜꯒꯤ ꯀꯩ ꯑꯃꯁꯨꯡ ꯆꯣꯡꯂꯤꯕ ꯀꯩ ꯑꯁꯤ ꯌꯦꯡꯕꯤꯌꯨ꯫',
+      JA: '前に伸ばした足と後ろに伸びた尾に注目してください。回転する銅像と旗や徽章に描かれた虎の姿を見比べてみましょう。',
     },
-    position: [5.6, 1.75, 6.8],
-    filmTitle: 'Inside the Teal Glass Sanctuary',
+    position: [4.46, 1.77, 6.11],
+    filmTitle: 'The Springing Tiger',
     filmDuration: '02:20',
   },
 
@@ -298,7 +410,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
     id: 'art-z7-screen',
     zoneId: 7,
     catalogCode: 'INA-Z7-001',
-    dateLabel: '18 MIN FILM',
+    dateLabel: 'FREEDOM THEATRE',
     title: {
       EN: 'Freedom Theatre Documentary Screen',
       HI: 'स्वतंत्रता थियेटर मुख्य स्क्रीन (36 सीटें)',
@@ -311,7 +423,7 @@ export const INTERACTIVE_ARTIFACTS: InteractiveArtifact[] = [
       MEI: 'ꯐꯝꯐꯝ ꯳꯶ ꯂꯩꯕ ꯊꯤꯌꯦꯇꯔ꯫ EXIT (from AV) ꯗꯒꯤ ꯊꯣꯛꯄ ꯌꯥꯏ ꯅꯠꯇ꯭ꯔꯒ ꯃꯦꯟ ꯑꯦꯟꯇ꯭ꯔꯦꯟꯁꯇꯥ ꯍꯟꯕ ꯌꯥꯏ꯫',
       JA: '西向きスクリーンを備えた36席の上映室。左端のEXIT (from AV)から退出するか、正面玄関へ戻れます。',
     },
-    position: [0.65, 1.9, 13.0],
+    position: [0.32, 2.87, 11.04],
     filmTitle: 'Moirang 1944 — Full Feature',
     filmDuration: '18:00',
   },

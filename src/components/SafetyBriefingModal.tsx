@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useNarration } from './useNarration';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { SAFETY_BRIEFING_COPY } from '../data/safetyBriefing';
@@ -19,77 +20,21 @@ export function SafetyBriefingModal({
 }: SafetyBriefingModalProps) {
   const language = useMuseumStore((s) => s.language);
   const setLanguage = useMuseumStore((s) => s.setLanguage);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
   const copy = SAFETY_BRIEFING_COPY[language];
-
-  const stopAudio = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-    }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setIsSpeaking(false);
-  };
-
+  const {
+    playing: isSpeaking,
+    stop: stopAudio,
+    toggle: handleToggleAudio,
+    message,
+  } = useNarration(open ? 'safety' : undefined, language, copy.spokenScript);
   useEffect(() => {
-    if (!open) {
-      stopAudio();
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        stopAudio();
-        onClose();
-      }
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      stopAudio();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  // Stop previous audio if language changes
-  useEffect(() => {
-    stopAudio();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language]);
-
-  const handleToggleAudio = () => {
-    if (isSpeaking) {
-      stopAudio();
-      return;
-    }
-
-    // Attempt recorded museum voiceover first (/public/audio/safety-*.mp3);
-    // fall back gracefully to browser speechSynthesis until recordings are dropped in.
-    const audio = new Audio(copy.audioUrl);
-    audioRef.current = audio;
-    audio.onended = () => setIsSpeaking(false);
-    audio.onerror = () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(copy.spokenScript);
-        utter.lang = copy.speechLang;
-        utter.rate = 0.96;
-        utter.onend = () => setIsSpeaking(false);
-        utter.onerror = () => setIsSpeaking(false);
-        setIsSpeaking(true);
-        window.speechSynthesis.speak(utter);
-      } else {
-        setIsSpeaking(false);
-      }
-    };
-    setIsSpeaking(true);
-    audio.play().catch(() => {
-      audio.onerror?.(new Event('error'));
-    });
-  };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -105,7 +50,7 @@ export function SafetyBriefingModal({
       }}
     >
       <div
-        className="w-full max-w-xl bg-[#EDEAE1] text-[#0A0A09] border border-[#0A0A09]"
+        className="w-full max-w-xl max-h-[92dvh] overflow-y-auto bg-[#EDEAE1] text-[#0A0A09] border border-[#0A0A09]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Safety Bar (ISO Green Accent solely for OHS clarity) */}
@@ -199,7 +144,7 @@ export function SafetyBriefingModal({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 font-archival text-[10px] uppercase tracking-[0.12em] text-[#4A4944]">
-            <span>Audio slot: public/audio/safety-{language.toLowerCase()}.mp3</span>
+            <span role="status">{message}</span>
             {showHomeLink && (
               <Link
                 to="/"
