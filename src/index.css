@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #EDEAE1;
+  --color-paper-muted: #E3DFD4;
+  --color-brand-red: #8B1A1A;
+  --color-ink: #0A0A09;
+  --color-ink-muted: #4A4944;
+  --color-projection: #000000;
+
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "Courier Prime", "Courier New", monospace;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+
+  --radius-none: 0px;
+}
+
+:root {
+  --surface-paper: #EDEAE1;
+  --surface-paper-muted: #E3DFD4;
+  --brand-red: #8B1A1A;
+  --ink-black: #0A0A09;
+  --ink-muted: #4A4944;
+  --surface-projection: #000000;
+  --grain-opacity: 0.035;
+}
+
+/* Enforce sharp 0px corners across the entire platform */
+*,
+*::before,
+*::after {
+  border-radius: 0px;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--surface-paper);
+  color: var(--ink-black);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Subtle fixed 3.5% procedural SVG paper/film grain overlay */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* Projection canvas mode overrides surface to pitch black */
+.projection-canvas {
+  background-color: var(--surface-projection);
+  color: #EDEAE1;
+}
+
+.font-editorial {
+  font-family: var(--font-display);
+}
+
+.font-archival {
+  font-family: var(--font-mono);
+}
+
+.font-ui {
+  font-family: var(--font-sans);
+}
+
+/* Strictly reserve brand red for the "INA MUSEUM" logo mark */
+.ina-logo-mark {
+  color: var(--brand-red);
+}
