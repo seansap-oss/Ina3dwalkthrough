@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MUSEUM_DIMENSIONS } from '../data/museumManifest';
+import { MUSEUM_DIMENSIONS, MUSEUM_ZONES } from '../data/museumManifest';
 import {
   ESCAPE_PATH_SEGMENTS,
   FIRE_EXITS,
   FIRE_EXTINGUISHERS,
 } from '../data/safetyBriefing';
+import {
+  INTERACTIVE_ARTIFACTS,
+  ZONE_COLORS,
+  type InteractiveArtifact,
+} from '../data/interactiveArtifacts';
+import type { ZoneId } from '../store/useMuseumStore';
 import {
   createAzadHindFlagTexture,
   createBookSpreadTexture,
@@ -118,32 +124,135 @@ function GlassVitrine({
   );
 }
 
-export function MuseumInterior3D() {
+/** Illuminated pulsing hotspot dot + halo ring hovering beside every clickable artifact */
+function InteractiveHotspot({
+  artifact,
+  onSelect,
+}: {
+  artifact: InteractiveArtifact;
+  onSelect: (a: InteractiveArtifact) => void;
+}) {
+  const ringRef = useRef<THREE.Mesh>(null);
+  const coreRef = useRef<THREE.Mesh>(null);
+  const hoveredRef = useRef(false);
+
+  useFrame(({ clock, camera }) => {
+    const t = clock.getElapsedTime();
+    if (ringRef.current) {
+      ringRef.current.lookAt(camera.position);
+      const pulse = 1 + 0.34 * Math.sin(t * 3.4);
+      const mult = hoveredRef.current ? 1.32 : 1.0;
+      ringRef.current.scale.set(pulse * mult, pulse * mult, 1);
+    }
+    if (coreRef.current) {
+      const mult = hoveredRef.current ? 1.35 : 1.0;
+      coreRef.current.scale.set(mult, mult, mult);
+    }
+  });
+
+  const accent = artifact.isOverhead ? '#f59e0b' : ZONE_COLORS[artifact.zoneId];
+
+  return (
+    <group position={artifact.position}>
+      {/* Larger invisible hit sphere so clicking/tapping is effortless */}
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(artifact);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          hoveredRef.current = true;
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          hoveredRef.current = false;
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        <sphereGeometry args={[0.28, 12, 12]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {/* Glowing pulsing outer halo ring */}
+      <mesh ref={ringRef}>
+        <ringGeometry args={[0.11, 0.155, 24]} />
+        <meshBasicMaterial
+          color="#fff4d6"
+          transparent
+          opacity={0.92}
+          side={THREE.DoubleSide}
+          depthTest={false}
+        />
+      </mesh>
+      {/* Solid illuminated core dot */}
+      <mesh ref={coreRef}>
+        <sphereGeometry args={[0.068, 14, 14]} />
+        <meshStandardMaterial
+          color="#ffffff"
+          emissive={accent}
+          emissiveIntensity={2.2}
+          depthTest={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+export function MuseumInterior3D({
+  onSelectArtifact,
+  onSelectCheckpoint,
+}: {
+  onSelectArtifact?: (artifact: InteractiveArtifact) => void;
+  onSelectCheckpoint?: (zoneId: ZoneId) => void;
+}) {
   const floorTex = useMemo(() => createWarmWoodStoneFloorTexture(), []);
   const wallTex = useMemo(() => createPlasterWallTexture(), []);
-  const curved1944Tex = useMemo(() => {
-    const t = createCurved1944WallTexture();
-    // Flip horizontally so inner cylinder BackSide reads Left -> Right
-    t.wrapS = THREE.RepeatWrapping;
-    t.repeat.x = -1;
-    t.offset.x = 1;
-    return t;
+
+  // Live animated canvas projection texture for the Z3 Curved Short-Throw Video Wall
+  const curvedProjection = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 384;
+    const ctx = canvas.getContext('2d')!;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.x = -1;
+    tex.offset.x = 1;
+    return { canvas, ctx, tex };
   }, []);
+  const curved1944Tex = curvedProjection.tex;
+
+  // Fallback static texture disposed cleanly if needed
+  const curvedStaticRef = useMemo(() => createCurved1944WallTexture(), []);
   const flagTex = useMemo(() => createAzadHindFlagTexture(), []);
   const bookTex = useMemo(() => createBookSpreadTexture(), []);
   const theatreTex = useMemo(() => createTheatreScreenTexture(), []);
 
-  // Glowing green ISO floor emergency escape route tubes
-  const escapeTubeGeos = useMemo(() => {
-    return ESCAPE_PATH_SEGMENTS.map((pts) => {
+  // Glowing green ISO floor emergency escape route tubes + directional arrow cones
+  const { escapeTubeGeos, escapeArrows } = useMemo(() => {
+    const geos: THREE.TubeGeometry[] = [];
+    const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+
+    ESCAPE_PATH_SEGMENTS.forEach((pts) => {
       const curve = new THREE.CatmullRomCurve3(
-        pts.map(([x, z]) => new THREE.Vector3(x, 0.025, z)),
+        pts.map(([x, z]) => new THREE.Vector3(x, 0.032, z)),
         false,
         'catmullrom',
         0.16
       );
-      return new THREE.TubeGeometry(curve, 52, 0.032, 6, false);
+      geos.push(new THREE.TubeGeometry(curve, 52, 0.042, 6, false));
+
+      [0.18, 0.42, 0.68, 0.9].forEach((u) => {
+        const p = curve.getPointAt(u);
+        const t = curve.getTangentAt(u).normalize();
+        const quat = new THREE.Quaternion().setFromUnitVectors(up, t);
+        arrows.push({ pos: [p.x, 0.055, p.z], quat });
+      });
     });
+
+    return { escapeTubeGeos: geos, escapeArrows: arrows };
   }, []);
 
   // Crisp illuminated ISO FIRE EXIT sign texture
@@ -216,12 +325,14 @@ export function MuseumInterior3D() {
       timelines.forEach((t) => t.dispose());
       escapeTubeGeos.forEach((g) => g.dispose());
       fireExitTex.dispose();
+      curvedStaticRef.dispose();
     };
-  }, [floorTex, wallTex, curved1944Tex, flagTex, bookTex, theatreTex, portraits, timelines, escapeTubeGeos, fireExitTex]);
+  }, [floorTex, wallTex, curved1944Tex, curvedStaticRef, flagTex, bookTex, theatreTex, portraits, timelines, escapeTubeGeos, fireExitTex]);
 
-  // Subtle slow rotation for the central Z6 Blue Glass relic emblem
+  // Subtle slow rotation for Z6 relic + live animated video-wall canvas for Z3
   const relicRef = useRef<THREE.Mesh>(null);
   const overheadBannerRef = useRef<THREE.Group>(null);
+  const lastFrameDrawRef = useRef(0);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (relicRef.current) {
@@ -230,6 +341,78 @@ export function MuseumInterior3D() {
     }
     if (overheadBannerRef.current) {
       overheadBannerRef.current.rotation.z = Math.sin(t * 0.55) * 0.015;
+    }
+
+    // Update animated Z3 curved video projection at ~18 FPS for smooth documentary feel
+    if (t - lastFrameDrawRef.current > 0.055) {
+      lastFrameDrawRef.current = t;
+      const { ctx, canvas, tex } = curvedProjection;
+      ctx.fillStyle = '#141311';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Drifting warm projector light pools (dual short-throw edge-blended glow)
+      const g1 = ctx.createRadialGradient(280 + Math.sin(t * 0.35) * 40, 190, 20, 280, 190, 360);
+      g1.addColorStop(0, 'rgba(237,234,225,0.2)');
+      g1.addColorStop(1, 'rgba(20,19,17,0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const g2 = ctx.createRadialGradient(744 + Math.cos(t * 0.35) * 40, 190, 20, 744, 190, 360);
+      g2.addColorStop(0, 'rgba(210,168,112,0.2)');
+      g2.addColorStop(1, 'rgba(20,19,17,0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Animated contour terrain & tactical sweep wave
+      ctx.strokeStyle = 'rgba(237,234,225,0.22)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        for (let x = 0; x <= canvas.width; x += 28) {
+          const y = 78 + i * 44 + Math.sin(x * 0.008 + t * 0.9 + i * 0.7) * 18;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // Subtle film scanline sweep
+      const sweepX = ((t * 120) % (canvas.width + 160)) - 80;
+      const sg = ctx.createLinearGradient(sweepX - 50, 0, sweepX + 50, 0);
+      sg.addColorStop(0, 'rgba(255,244,214,0)');
+      sg.addColorStop(0.5, 'rgba(255,244,214,0.14)');
+      sg.addColorStop(1, 'rgba(255,244,214,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(sweepX - 50, 0, 100, canvas.height);
+
+      // Framing rule lines
+      ctx.strokeStyle = 'rgba(237,234,225,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(40, 42);
+      ctx.lineTo(984, 42);
+      ctx.moveTo(40, 342);
+      ctx.lineTo(984, 342);
+      ctx.stroke();
+
+      // Monumental 1944 title + animated campaign indicator
+      ctx.fillStyle = '#EDEAE1';
+      ctx.textAlign = 'center';
+      ctx.font = '400 132px Georgia, serif';
+      ctx.fillText('1944', 512, 224);
+
+      ctx.font = '400 16px "Courier New", monospace';
+      ctx.fillStyle = 'rgba(237,234,225,0.86)';
+      ctx.fillText('LIVE PROJECTION · MOIRANG — FIRST FREE SOIL OF INDIA', 512, 272);
+
+      // Animated progress timeline bar along bottom
+      const prog = (t * 0.08) % 1;
+      ctx.fillStyle = 'rgba(237,234,225,0.22)';
+      ctx.fillRect(140, 312, 744, 4);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(140, 312, 744 * prog, 4);
+
+      tex.needsUpdate = true;
     }
   });
 
@@ -434,33 +617,52 @@ export function MuseumInterior3D() {
       </group>
 
       {/* =================================================================
-          Z3: CURVED 270° SOFT-PROJECTION WALL WITH "1944" & BENCH
+          Z3: GENTLER 200° CURVED SHORT-THROW LIVE PROJECTION WALL & BENCH
          ================================================================= */}
       <group position={[13.5, 0, 8.5]}>
-        {/* Outer matte dark architectural shell (270° open toward East +X) */}
+        {/* Outer matte dark architectural shell (200° gentler curve facing East for short-throw projection) */}
         <mesh position={[0, 1.85, 0]} castShadow receiveShadow>
           <cylinderGeometry
-            args={[2.76, 2.76, 3.7, 48, 1, true, (3 * Math.PI) / 4, (3 * Math.PI) / 2]}
+            args={[3.04, 3.04, 3.7, 56, 1, true, (3 * Math.PI) / 2 - (100 * Math.PI) / 180, (200 * Math.PI) / 180]}
           />
           <meshStandardMaterial color="#2b2824" roughness={0.92} side={THREE.FrontSide} />
         </mesh>
-        {/* Inner glowing soft-projection wall showing bold "1944" signage */}
+        {/* Inner LIVE animated projected video wall */}
         <mesh position={[0, 1.85, 0]}>
           <cylinderGeometry
-            args={[2.68, 2.68, 3.4, 56, 1, true, (3 * Math.PI) / 4, (3 * Math.PI) / 2]}
+            args={[2.95, 2.95, 3.4, 56, 1, true, (3 * Math.PI) / 2 - (100 * Math.PI) / 180, (200 * Math.PI) / 180]}
           />
           <meshStandardMaterial
             map={curved1944Tex}
             emissive="#EDEAE1"
             emissiveMap={curved1944Tex}
-            emissiveIntensity={0.42}
-            roughness={0.88}
+            emissiveIntensity={0.62}
+            roughness={0.85}
             side={THREE.BackSide}
           />
         </mesh>
-        {/* Subtle dark circular carpet disc inside the 270° drum */}
+        {/* Twin Ceiling-Mounted Short-Throw Projectors + soft translucent light cones */}
+        {[-0.95, 0.95].map((pz, idx) => (
+          <group key={idx} position={[0.5, 3.72, pz]}>
+            <mesh>
+              <boxGeometry args={[0.38, 0.16, 0.28]} />
+              <meshStandardMaterial color="#181715" metalness={0.6} roughness={0.4} />
+            </mesh>
+            <mesh position={[-1.05, -0.75, 0]} rotation={[0, 0, 0.72]}>
+              <coneGeometry args={[1.15, 2.55, 24, 1, true]} />
+              <meshBasicMaterial
+                color="#fff3d6"
+                transparent
+                opacity={0.05}
+                side={THREE.DoubleSide}
+                depthWrite={false}
+              />
+            </mesh>
+          </group>
+        ))}
+        {/* Subtle dark circular carpet disc inside the curved projection bay */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} receiveShadow>
-          <circleGeometry args={[2.72, 48]} />
+          <circleGeometry args={[2.96, 48]} />
           <meshStandardMaterial color="#2c2924" roughness={0.95} />
         </mesh>
         {/* Timber viewing bench positioned comfortably inside South-center */}
@@ -732,15 +934,25 @@ export function MuseumInterior3D() {
           </group>
         ))}
 
-        {/* Illuminated green emergency escape floor strips */}
+        {/* Illuminated green emergency escape floor strips + directional arrows */}
         {escapeTubeGeos.map((geo, i) => (
           <mesh key={i} geometry={geo}>
             <meshStandardMaterial
               color="#22c55e"
               emissive="#16a34a"
-              emissiveIntensity={0.75}
+              emissiveIntensity={0.95}
               transparent
-              opacity={0.78}
+              opacity={0.85}
+            />
+          </mesh>
+        ))}
+        {escapeArrows.map((arrow, i) => (
+          <mesh key={`esc-arr-${i}`} position={arrow.pos} quaternion={arrow.quat}>
+            <coneGeometry args={[0.14, 0.36, 8]} />
+            <meshStandardMaterial
+              color="#4ade80"
+              emissive="#22c55e"
+              emissiveIntensity={1.45}
             />
           </mesh>
         ))}
@@ -763,6 +975,49 @@ export function MuseumInterior3D() {
           </group>
         ))}
       </group>
+
+      {/* =================================================================
+          CLICKABLE ILLUMINATED ARTIFACT HOTSPOTS (Every poster, relic, screen & overhead!)
+         ================================================================= */}
+      {onSelectArtifact &&
+        INTERACTIVE_ARTIFACTS.map((art) => (
+          <InteractiveHotspot
+            key={art.id}
+            artifact={art}
+            onSelect={onSelectArtifact}
+          />
+        ))}
+
+      {/* =================================================================
+          360° ZONE CHECKPOINT FLOOR DISCS (Click any disc to jump & rotate 360°)
+         ================================================================= */}
+      {onSelectCheckpoint &&
+        MUSEUM_ZONES.map((zone) => (
+          <mesh
+            key={`cp-${zone.id}`}
+            position={[zone.cameraPosition.x, 0.025, zone.cameraPosition.z]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectCheckpoint(zone.id);
+            }}
+            onPointerOver={(e) => {
+              e.stopPropagation();
+              document.body.style.cursor = 'pointer';
+            }}
+            onPointerOut={() => {
+              document.body.style.cursor = 'auto';
+            }}
+          >
+            <ringGeometry args={[0.28, 0.42, 28]} />
+            <meshBasicMaterial
+              color={ZONE_COLORS[zone.id]}
+              transparent
+              opacity={0.72}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        ))}
     </group>
   );
 }

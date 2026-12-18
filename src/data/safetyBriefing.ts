@@ -24,7 +24,7 @@ export const FIRE_EXITS: SafetyExitPoint[] = [
 /** Wall-mounted CO2 / ABC extinguisher locations across the gallery */
 export const FIRE_EXTINGUISHERS: FireEquipmentPoint[] = [
   { id: 'ext-z1', label: 'EXT-01 (Z1 Lobby)', x: 17.1, z: 15.92 },
-  { id: 'ext-z4', label: 'EXT-02 (Z4 Corridor)', x: 17.2, z: 0.28 },
+  { id: 'ext-z4', label: 'EXT-02 (Z4 Corridor)', x: 18.15, z: 0.28 },
   { id: 'ext-z5', label: 'EXT-03 (Z5 Left Wing)', x: 0.3, z: 9.5 },
   { id: 'ext-z7', label: 'EXT-04 (Z7 Exit)', x: 1.5, z: 15.92 },
 ];

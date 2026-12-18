@@ -15,7 +15,9 @@ import {
 import { MuseumInterior3D } from '../three/MuseumInterior3D';
 import { IsometricFloorPlan3D } from '../components/IsometricFloorPlan3D';
 import { SafetyBriefingModal } from '../components/SafetyBriefingModal';
-import { useMuseumStore, type MuseumLanguage } from '../store/useMuseumStore';
+import { ArtifactStoryModal } from '../components/ArtifactStoryModal';
+import { ZONE_COLORS, type InteractiveArtifact } from '../data/interactiveArtifacts';
+import { useMuseumStore, type MuseumLanguage, type ZoneId } from '../store/useMuseumStore';
 
 type WaypointWithZone = ExhibitItem & { zone: ZoneManifest; railT: number };
 
@@ -42,6 +44,7 @@ function WalkthroughCameraRig({
   fpsPitchRef,
   fpsPosRef,
   fpsKeysRef,
+  targetFovRef,
   slowFactorRef,
   progressRef,
   onProgressSample,
@@ -59,6 +62,7 @@ function WalkthroughCameraRig({
   fpsPitchRef: React.MutableRefObject<number>;
   fpsPosRef: React.MutableRefObject<THREE.Vector3>;
   fpsKeysRef: React.MutableRefObject<Set<string>>;
+  targetFovRef: React.MutableRefObject<number>;
   slowFactorRef: React.MutableRefObject<number>;
   progressRef: React.MutableRefObject<number>;
   onProgressSample: (t: number) => void;
@@ -104,6 +108,15 @@ function WalkthroughCameraRig({
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
+
+    // Smooth mouse-wheel / trackpad zoom (FOV 26° close-up ↔ 68° wide)
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const nextFov = THREE.MathUtils.lerp(camera.fov, targetFovRef.current, 0.16);
+      if (Math.abs(nextFov - camera.fov) > 0.02) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+    }
 
     if (mode === 'fps') {
       // True Call-of-Duty-style WASD + Arrow keys + Pointer Lock mouse look
@@ -283,6 +296,7 @@ export function WalkthroughPage() {
   const fpsPitchRef = useRef(0);
   const fpsPosRef = useRef(new THREE.Vector3(15.0, 1.62, 15.2));
   const fpsKeysRef = useRef<Set<string>>(new Set());
+  const targetFovRef = useRef(60);
   const slowFactorRef = useRef(1);
   const draggingRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
@@ -293,6 +307,8 @@ export function WalkthroughPage() {
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [isPausedAtZone, setIsPausedAtZone] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(true); // OHS safety briefing shown first!
+  const [selectedArtifact, setSelectedArtifact] = useState<InteractiveArtifact | null>(null);
+  const [zoomPct, setZoomPct] = useState(100);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const [nearbyWaypoint, setNearbyWaypoint] = useState<WaypointWithZone | null>(null);
   const [filmModal, setFilmModal] = useState<WaypointWithZone | null>(null);
@@ -383,6 +399,8 @@ export function WalkthroughPage() {
       } else if (e.key === 'r' || e.key === 'R') {
         yawOffsetRef.current = 0;
         pitchOffsetRef.current = 0;
+        targetFovRef.current = 60;
+        setZoomPct(100);
       } else if (e.key === 'Escape') {
         setFilmModal(null);
         setInspectModal(null);
@@ -436,6 +454,44 @@ export function WalkthroughPage() {
   const handlePointerUp = () => {
     draggingRef.current = false;
   };
+
+  // Mouse-wheel / trackpad zoom in and out to inspect posters & artifacts closely
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    targetFovRef.current = THREE.MathUtils.clamp(
+      targetFovRef.current + e.deltaY * 0.035,
+      26,
+      68
+    );
+    setZoomPct(Math.round((60 / targetFovRef.current) * 100));
+  };
+
+  // Selecting any illuminated hotspot pauses tour & unlocks cursor cleanly
+  const handleSelectArtifact = useCallback((artifact: InteractiveArtifact) => {
+    isWalkingRef.current = false;
+    isAutoPlayingRef.current = false;
+    setIsWalkingUI(false);
+    setIsAutoPlaying(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    setSelectedArtifact(artifact);
+    setActiveZone(artifact.zoneId);
+  }, [setActiveZone]);
+
+  // Clicking any 360° zone checkpoint disc teleports visitor right to that zone
+  const handleSelectCheckpoint = useCallback((zoneId: ZoneId) => {
+    const z = MUSEUM_ZONES.find((item) => item.id === zoneId);
+    if (!z) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    setMode('rail');
+    setActiveZone(z.id);
+    setWalkthroughProgress(z.teleportT);
+    progressRef.current = z.teleportT;
+    yawOffsetRef.current = 0;
+    pitchOffsetRef.current = 0;
+    targetFovRef.current = 60;
+    setZoomPct(100);
+    setIsPausedAtZone(false);
+    setDismissedId(null);
+  }, [setActiveZone, setWalkthroughProgress]);
 
   const togglePlayTour = () => {
     if (mode === 'fps') {
@@ -496,11 +552,15 @@ export function WalkthroughPage() {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onWheel={handleWheel}
       >
         <Canvas shadows dpr={[1, 2]} camera={{ fov: 60, near: 0.1, far: 65 }}>
           <color attach="background" args={['#1c1a17']} />
           <fog attach="fog" args={['#1c1a17', 16, 36]} />
-          <MuseumInterior3D />
+          <MuseumInterior3D
+            onSelectArtifact={handleSelectArtifact}
+            onSelectCheckpoint={handleSelectCheckpoint}
+          />
           <WalkthroughCameraRig
             mode={mode}
             isWalkingRef={isWalkingRef}
@@ -513,6 +573,7 @@ export function WalkthroughPage() {
             fpsPitchRef={fpsPitchRef}
             fpsPosRef={fpsPosRef}
             fpsKeysRef={fpsKeysRef}
+            targetFovRef={targetFovRef}
             slowFactorRef={slowFactorRef}
             progressRef={progressRef}
             onProgressSample={handleProgressSample}
@@ -551,12 +612,17 @@ export function WalkthroughPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
-          <div className="bg-[#EDEAE1]/95 text-[#0A0A09] border border-[#0A0A09] px-3 py-1.5 font-archival text-[11px] uppercase tracking-[0.12em]">
+          <div className="bg-[#EDEAE1]/95 text-[#0A0A09] border border-[#0A0A09] px-3 py-1.5 font-archival text-[11px] uppercase tracking-[0.12em] inline-flex items-center gap-2">
+            <span
+              className="w-2.5 h-2.5 inline-block border border-[#0A0A09]/30 shrink-0"
+              style={{ backgroundColor: ZONE_COLORS[currentZone.id] }}
+            />
             <span className="font-bold">{currentZone.code}</span> · {currentZone.name[language]}
-            {isPausedAtZone && <span className="ml-2 text-[#15803d]">· PAUSED</span>}
+            {isPausedAtZone && <span className="text-[#15803d]">· PAUSED</span>}
             {!isPausedAtZone && (
-              <span className="ml-2 opacity-60">{Math.round(walkthroughProgress * 100)}%</span>
+              <span className="opacity-60">{Math.round(walkthroughProgress * 100)}%</span>
             )}
+            {zoomPct !== 100 && <span className="opacity-60">· {zoomPct}%</span>}
           </div>
 
           <button
@@ -698,8 +764,8 @@ export function WalkthroughPage() {
 
         <div className="font-archival text-[10px] uppercase tracking-[0.13em] text-[#EDEAE1]/85 drop-shadow">
           {mode === 'fps'
-            ? 'FPS Mode: Move mouse to aim · WASD / Arrows to walk · ESC to unlock'
-            : 'Click PLAY TOUR for auto-guided pauses · Hold Spacebar · Drag to look up/around'}
+            ? 'FPS: Mouse aim · Scroll zoom · WASD move · Click glowing dots · ESC unlock'
+            : 'Click glowing dots on posters · Scroll to zoom · Drag 360° · R reset'}
         </div>
       </div>
 
@@ -729,6 +795,12 @@ export function WalkthroughPage() {
       <SafetyBriefingModal
         open={safetyOpen}
         onClose={() => setSafetyOpen(false)}
+      />
+
+      {/* Two-Level Interactive Artifact Story Popup (Text + Audio + Video + Full-Screen → Back to Zone) */}
+      <ArtifactStoryModal
+        artifact={selectedArtifact}
+        onCloseBackToZone={() => setSelectedArtifact(null)}
       />
 
       {/* Short Film Overlay Modal */}

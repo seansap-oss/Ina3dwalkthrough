@@ -15,6 +15,7 @@ import {
   FIRE_EXITS,
   FIRE_EXTINGUISHERS,
 } from '../data/safetyBriefing';
+import { ZONE_COLORS } from '../data/interactiveArtifacts';
 import { useMuseumStore, type ZoneId } from '../store/useMuseumStore';
 
 const W = MUSEUM_DIMENSIONS.widthMeters; // 24.0
@@ -126,39 +127,52 @@ function ArchitecturalModelScene({
     [railCurve]
   );
 
-  // Emergency egress green floor tubes
-  const egressGeos = useMemo(() => {
-    return ESCAPE_PATH_SEGMENTS.map((pts) => {
+  // Emergency egress green floor tubes + directional arrow cones pointing to Fire Exits
+  const { egressGeos, egressArrows } = useMemo(() => {
+    const geos: THREE.TubeGeometry[] = [];
+    const arrows: { pos: [number, number, number]; quat: THREE.Quaternion }[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+
+    ESCAPE_PATH_SEGMENTS.forEach((pts) => {
       const curve = new THREE.CatmullRomCurve3(
-        pts.map(([x, z]) => new THREE.Vector3(x - CX, 0.14, z - CZ)),
+        pts.map(([x, z]) => new THREE.Vector3(x - CX, 0.16, z - CZ)),
         false,
         'catmullrom',
         0.18
       );
-      return new THREE.TubeGeometry(curve, 48, 0.055, 6, false);
+      geos.push(new THREE.TubeGeometry(curve, 52, 0.09, 6, false));
+
+      [0.2, 0.45, 0.72, 0.94].forEach((u) => {
+        const p = curve.getPointAt(u);
+        const t = curve.getTangentAt(u).normalize();
+        const quat = new THREE.Quaternion().setFromUnitVectors(up, t);
+        arrows.push({ pos: [p.x, p.y + 0.03, p.z], quat });
+      });
     });
+
+    return { egressGeos: geos, egressArrows: arrows };
   }, []);
 
-  // Thick curved Z3 270° drum wall geometry
+  // Gentler sweeping Z3 200° curved projection wall (short-throw twin-projector friendly, opens East)
   const curvedDrumGeo = useMemo(() => {
     const shape = new THREE.Shape();
-    const outerR = 2.84;
-    const innerR = 2.58;
+    const outerR = 3.05;
+    const innerR = 2.8;
     const segs = 44;
-    const start = (3 * Math.PI) / 4;
-    const end = start + (3 * Math.PI) / 2;
+    const start = (3 * Math.PI) / 2 - (100 * Math.PI) / 180;
+    const end = (3 * Math.PI) / 2 + (100 * Math.PI) / 180;
 
     for (let i = 0; i <= segs; i++) {
       const a = start + (i / segs) * (end - start);
       const x = Math.sin(a) * outerR;
-      const y = Math.cos(a) * outerR;
+      const y = -Math.cos(a) * outerR;
       if (i === 0) shape.moveTo(x, y);
       else shape.lineTo(x, y);
     }
     for (let i = segs; i >= 0; i--) {
       const a = start + (i / segs) * (end - start);
       const x = Math.sin(a) * innerR;
-      const y = Math.cos(a) * innerR;
+      const y = -Math.cos(a) * innerR;
       shape.lineTo(x, y);
     }
     shape.closePath();
@@ -294,28 +308,14 @@ function ArchitecturalModelScene({
       {/* West Wall (x=0) split for far-left Fire Exit at z=15.55 */}
       <SectionWall position={[-CX + 0.14, 1.35, -CZ + 7.45]} size={[0.28, 2.7, 14.9]} />
 
-      {/* Clickable 3D Zone Floor Slabs (Z1–Z7) */}
+      {/* Color-Coded Clickable 3D Zone Floor Slabs (Z1–Z7) */}
       {MUSEUM_ZONES.map((zone) => {
         const isActive = activeZone === zone.id;
         const isHovered = hoveredZone === zone.id;
         const px = zone.bounds.x + zone.bounds.width / 2 - CX;
         const pz = zone.bounds.z + zone.bounds.depth / 2 - CZ;
-        const elev = isActive ? 0.12 : isHovered ? 0.09 : 0.05;
-
-        const baseColor =
-          zone.id === 6
-            ? isActive
-              ? '#183f7a'
-              : '#203657'
-            : zone.id === 7
-              ? isActive
-                ? '#151412'
-                : '#23211e'
-              : isActive
-                ? '#2d2924'
-                : isHovered
-                  ? '#b8ae9b'
-                  : '#dad1c0';
+        const elev = isActive ? 0.16 : isHovered ? 0.12 : 0.07;
+        const zoneHex = ZONE_COLORS[zone.id];
 
         return (
           <mesh
@@ -336,11 +336,15 @@ function ArchitecturalModelScene({
               document.body.style.cursor = 'auto';
             }}
           >
-            <boxGeometry args={[zone.bounds.width - 0.14, elev, zone.bounds.depth - 0.14]} />
+            <boxGeometry args={[zone.bounds.width - 0.18, elev, zone.bounds.depth - 0.18]} />
             <meshStandardMaterial
-              color={baseColor}
-              roughness={zone.id === 7 ? 0.92 : 0.65}
-              metalness={isActive ? 0.08 : 0.02}
+              color={zoneHex}
+              emissive={zoneHex}
+              emissiveIntensity={isActive ? 0.28 : isHovered ? 0.18 : 0.05}
+              roughness={0.58}
+              metalness={0.05}
+              transparent
+              opacity={isActive ? 0.96 : 0.78}
             />
           </mesh>
         );
@@ -501,13 +505,23 @@ function ArchitecturalModelScene({
         />
       ))}
 
-      {/* OHS: Green Emergency Escape Floor Paths */}
+      {/* OHS: Vibrant Green Emergency Escape Floor Paths + Directional Arrows */}
       {egressGeos.map((geo, i) => (
         <mesh key={i} geometry={geo}>
           <meshStandardMaterial
             color="#22c55e"
             emissive="#16a34a"
-            emissiveIntensity={0.9}
+            emissiveIntensity={1.25}
+          />
+        </mesh>
+      ))}
+      {egressArrows.map((arrow, i) => (
+        <mesh key={`arr-${i}`} position={arrow.pos} quaternion={arrow.quat}>
+          <coneGeometry args={[0.24, 0.56, 8]} />
+          <meshStandardMaterial
+            color="#4ade80"
+            emissive="#22c55e"
+            emissiveIntensity={1.45}
           />
         </mesh>
       ))}
@@ -627,7 +641,7 @@ export function IsometricFloorPlan3D({
         </div>
       </div>
 
-      {/* Bottom quick-teleport strip */}
+      {/* Bottom color-coded quick-teleport strip */}
       <div
         className={`absolute left-0 right-0 bottom-0 flex items-center justify-between gap-px bg-[#0A0A09] border-t border-[#0A0A09] ${
           isMinimap ? 'text-[9px]' : 'text-[10px]'
@@ -641,13 +655,17 @@ export function IsometricFloorPlan3D({
               type="button"
               onClick={() => handleSelectZone(zone)}
               title={`Teleport to ${zone.code}: ${zone.name.EN}`}
-              className={`flex-1 py-1.5 font-archival uppercase tracking-wider transition-colors cursor-pointer ${
+              className={`flex-1 py-1.5 font-archival uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center justify-center gap-1 ${
                 isActive
                   ? 'bg-[#0A0A09] text-[#EDEAE1] font-bold'
                   : 'bg-[#EDEAE1] text-[#0A0A09] hover:bg-[#DDD8CB]'
               }`}
             >
-              {zone.code}
+              <span
+                className="inline-block w-2 h-2 shrink-0 border border-current/25"
+                style={{ backgroundColor: ZONE_COLORS[zone.id] }}
+              />
+              <span>{zone.code}</span>
             </button>
           );
         })}
